@@ -549,6 +549,7 @@ export default function Home() {
   const [tab, setTab] = useState<'ringkasan' | 'charts' | 'kalender' | 'rebalancing' | 'performa' | 'analisis' | 'perencanaan' | 'kalkulator' | Kelas>('ringkasan')
   const [kelasAkhir, setKelasAkhir] = useState<Kelas>('saham')
   const [rail, setRail] = useState(true)
+  const [menuBuka, setMenuBuka] = useState(false) // HP: pengaturan header (bahasa, mata uang, refresh, dll.) bisa dilipat
   const [mataTampil, setMataTampil] = useState('IDR') // mata uang untuk menampilkan nilai modal dan investasi
   const [kursMap, setKursMap] = useState<Record<string, number>>({}) // rupiah per 1 unit mata uang tampilan
   const [kursGagal, setKursGagal] = useState(false)
@@ -761,7 +762,8 @@ export default function Home() {
       <header ref={headerRef} className="sticky top-0 z-10 -mx-4 border-b border-slate-200 bg-stone-50/90 px-4 py-3 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div><h1 className="text-lg font-semibold leading-tight">Buat Masa Depan<sup className="text-[10px]">™</sup></h1><p className="text-[11px] leading-tight text-slate-500">{KREDIT}</p></div>
-          <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="btn md:hidden" onClick={() => setMenuBuka(!menuBuka)} aria-expanded={menuBuka} aria-controls="menu-header">{menuBuka ? `✕ ${t('Tutup')}` : `☰ ${t('Menu')}`}</button>
+          <div id="menu-header" className={`${menuBuka ? 'flex' : 'hidden'} w-full flex-wrap items-center gap-2 md:flex md:w-auto`}>
             <select className="!w-auto" value={lang} onChange={e => pilihBahasa(e.target.value as Lang)} aria-label="Language"><option value="id">{t('Indonesia')}</option><option value="en">{t('English')}</option></select>
             <label className="flex items-center gap-1 text-sm text-slate-500"><span className="hidden sm:inline">{t('Mata uang')}</span><select className="!w-auto" value={mataTampil} onChange={e => pilihMata(e.target.value)} aria-label={t('Mata uang tampilan')} title={t('Mata uang tampilan')}>{MATA.map(m => <option key={m[0]} value={m[0]}>{m[0]}</option>)}</select></label>
             <button className="btn" onClick={() => { setHide(!hide); localStorage.setItem('pt-hide', hide ? '0' : '1') }}>{hide ? t('Tampilkan nominal') : t('Sembunyikan nominal')}</button>
