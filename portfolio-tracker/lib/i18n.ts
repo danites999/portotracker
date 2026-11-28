@@ -196,5 +196,6 @@ const en: Record<string, string> = {
   'tahun': 'years', 'bulan': 'months',
   'Sangat konservatif': 'Very conservative', 'Moderat-konservatif': 'Moderately conservative',
   'Pertumbuhan': 'Growth',
+  'Menu': 'Menu',
 }
 export const tr = (lang: Lang) => (s: string) => (lang === 'en' ? en[s] ?? s : s)
