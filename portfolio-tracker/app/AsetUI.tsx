@@ -84,7 +84,7 @@ export function RiwayatBeli({ k, a, M, t, onTambah, onImpor, onUbah, onHapus }: 
     <div className="mt-6">
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">{t('Riwayat transaksi')}</h3>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2" onClick={e => e.stopPropagation()}>
           <button className="btn !text-xs" onClick={onImpor}>{t('Impor CSV / Excel')}</button>
           <button className="btn-p !text-xs" onClick={onTambah}>{t('Tambah transaksi')}</button>
         </div>
@@ -115,7 +115,7 @@ export function RiwayatBeli({ k, a, M, t, onTambah, onImpor, onUbah, onHapus }: 
                   <td className={`${td} tabular-nums`}>{labelJumlah(k, x.jumlah, raw, loc, t)}</td>
                   <td className={`${td} tabular-nums`}>{uang(x.harga)}</td>
                   <td className={`${td} tabular-nums`}>{uang(x.jumlah * x.harga)}</td>
-                  <td className={`${td} whitespace-nowrap text-right`}>
+                  <td className={`${td} whitespace-nowrap text-right`} onClick={e => e.stopPropagation()}>
                     <button className="mr-3 text-blue-600 hover:underline" onClick={() => onUbah(x.id)}>{t('Ubah')}</button>
                     {trx.length > 1 && (
                       <button className="text-red-600 hover:underline" onClick={() => confirm(t('Hapus transaksi ini?')) && onHapus(x.id)}>
@@ -172,7 +172,15 @@ export function RiwayatTerima({ k, a, M, t, onTambah, onUbah, onHapus }: {
     <div className="mt-6">
       <div className="mb-2.5 flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">{t('Riwayat penerimaan')}</h3>
-        <button className="btn !text-xs" onClick={onTambah}>{t('Catat penerimaan')}</button>
+        <button
+          className="btn !text-xs"
+          onClick={e => {
+            e.stopPropagation()
+            onTambah()
+          }}
+        >
+          {t('Catat penerimaan')}
+        </button>
       </div>
       {!l.length ? (
         <p className="text-xs text-slate-500">{t('Belum ada penerimaan. Catat dividen, kupon, atau sewa yang sudah kamu terima agar ikut dihitung di hasil investasi.')}</p>
@@ -200,7 +208,7 @@ export function RiwayatTerima({ k, a, M, t, onTambah, onUbah, onHapus }: {
                     )}
                   </td>
                   <td className={`${td} tabular-nums font-medium`}>{uang(x.jumlah)}</td>
-                  <td className={`${td} whitespace-nowrap text-right`}>
+                  <td className={`${td} whitespace-nowrap text-right`} onClick={e => e.stopPropagation()}>
                     <button className="mr-3 text-blue-600 hover:underline" onClick={() => onUbah(x.id)}>{t('Ubah')}</button>
                     <button className="text-red-600 hover:underline" onClick={() => confirm(t('Hapus penerimaan ini?')) && onHapus(x.id)}>{t('Hapus')}</button>
                   </td>
@@ -221,7 +229,7 @@ export function RiwayatTerima({ k, a, M, t, onTambah, onUbah, onHapus }: {
   )
 }
 
-export function RingkasanAset({ k, a, r, cache, M, t, kurs, onTambahTrx, onImporTrx, onUbahTrx, onHapusTrx, onTambahTerima, onUbahTerima, onHapusTerima }: {
+export function RingkasanAset({ k, a, r, cache, M, t, kurs, onClose, onTambahTrx, onImporTrx, onUbahTrx, onHapusTrx, onTambahTerima, onUbahTerima, onHapusTerima }: {
   k: Kelas
   a: Aset
   r: Baris
@@ -229,6 +237,7 @@ export function RingkasanAset({ k, a, r, cache, M, t, kurs, onTambahTrx, onImpor
   M: (n: number, asli?: boolean) => string
   t: (s: string) => string
   kurs: number
+  onClose?: () => void
   onTambahTrx: () => void
   onImporTrx: () => void
   onUbahTrx: (id: string) => void
@@ -264,7 +273,19 @@ export function RingkasanAset({ k, a, r, cache, M, t, kurs, onTambahTrx, onImpor
   const msg = 'py-8 text-center text-sm text-slate-500'
 
   return (
-    <div className={card}>
+    <div
+      role={onClose ? 'button' : undefined}
+      tabIndex={onClose ? 0 : undefined}
+      onClick={onClose}
+      onKeyDown={e => {
+        if (!onClose || e.target !== e.currentTarget) return
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          onClose()
+        }
+      }}
+      className={`${card}${onClose ? ' cursor-pointer transition hover:border-slate-300 dark:hover:border-slate-700' : ''}`}
+    >
       <h2 className="mb-3 font-semibold">{t('Ringkasan')} {r.nama}</h2>
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         {stat(t('Tanggal beli'), a.tanggal ? `${tgl(a.tanggal)} (${lama} ${t('hari')})` : '-')}
@@ -377,15 +398,17 @@ export function Daftar({ rows, M, t, onEdit, onDel, fokus, onFokus, bisaBeli, on
             role="button"
             tabIndex={0}
             aria-expanded={fokus === r.id}
-            onClick={() => onFokus(r.id)}
+            onClick={() => {
+              if (fokus !== r.id) onFokus(r.id)
+            }}
             onKeyDown={e => {
               if (e.target !== e.currentTarget) return
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault()
-                onFokus(r.id)
+                if (fokus !== r.id) onFokus(r.id)
               }
             }}
-            className={`${card} cursor-pointer transition hover:border-emerald-500/50 active:scale-[0.995]${fokus === r.id ? ' ring-2 ring-emerald-600' : ''}`}
+            className={`${card} transition${fokus === r.id ? ' ring-2 ring-emerald-600' : ' cursor-pointer hover:border-emerald-500/50 active:scale-[0.995]'}`}
           >
             <div className="flex items-start justify-between gap-2">
               <div>
@@ -418,15 +441,17 @@ export function Daftar({ rows, M, t, onEdit, onDel, fokus, onFokus, bisaBeli, on
                 key={r.id}
                 tabIndex={0}
                 aria-expanded={fokus === r.id}
-                onClick={() => onFokus(r.id)}
+                onClick={() => {
+                  if (fokus !== r.id) onFokus(r.id)
+                }}
                 onKeyDown={e => {
                   if (e.target !== e.currentTarget) return
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault()
-                    onFokus(r.id)
+                    if (fokus !== r.id) onFokus(r.id)
                   }
                 }}
-                className={`cursor-pointer border-t border-slate-200/80 align-top transition dark:border-slate-800${fokus === r.id ? ' bg-emerald-50/70 dark:bg-emerald-950/30' : ' hover:bg-slate-50/60 dark:hover:bg-slate-800/30'}`}
+                className={`border-t border-slate-200/80 align-top transition dark:border-slate-800${fokus === r.id ? ' bg-emerald-50/70 dark:bg-emerald-950/30' : ' cursor-pointer hover:bg-slate-50/60 dark:hover:bg-slate-800/30'}`}
               >
                 <td className="px-3.5 py-3">
                   <p className="font-semibold">{r.nama}</p>
