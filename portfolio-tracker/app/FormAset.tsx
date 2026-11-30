@@ -1,7 +1,7 @@
 'use client'
 import { useState } from 'react'
 import { Kelas, Aset, Trx, Terima } from '@/lib/types'
-import { punyaTrx, KUNCI, daftarTrx, ringkasTrx } from '@/lib/transaksi'
+import { punyaTrx, KUNCI, daftarTrx, ringkasTrx, posisiPadaTanggal } from '@/lib/transaksi'
 import { JENIS_TERIMA, mataTerima } from '@/lib/penerimaan'
 import { rp } from '@/lib/calc'
 import { hariIni } from '@/lib/seri'
@@ -351,7 +351,7 @@ export function FormTrx({ k, a, awal, t, onSave, onClose }: {
           : k === 'reksa'
             ? 'NAV jual per unit (Rp)'
             : k === 'crypto'
-              ? `Harga jual per koin`
+              ? 'Harga jual per koin'
               : k === 'forex'
                 ? 'Kurs jual (Rp per 1 unit)'
                 : 'Harga jual per gram (Rp)'
@@ -445,7 +445,7 @@ export function FormTrx({ k, a, awal, t, onSave, onClose }: {
           )}
         </div>
         {simulasi && simulasi.valid && (
-          <p className="mt-3 rounded-lg bg-slate-100 p-3 text-sm dark:bg-slate-800">
+          <p className="mt-3 rounded-xl bg-slate-100 p-3 text-sm dark:bg-slate-800">
             {t('Setelah disimpan')}: <b>{labelJumlah(k, simulasi.jumlah, raw, loc, t)}</b>
             {simulasi.jumlah > 0 && (
               <>
@@ -479,17 +479,55 @@ export function FormTerima({ k, a, awal, t, onSave, onClose }: {
 }) {
   const raw = a as Record<string, any>
   const today = hariIni()
+  const loc = t('id-ID')
+  const lokalUang = loc.startsWith('id') ? 'id' : 'en'
   const usd = mataTerima(k, a) === 'USD'
   const opsi = JENIS_TERIMA[k] || ['Lainnya']
+  const bisaPerUnit = (k === 'saham' || k === 'ussaham' || k === 'reksa') && punyaTrx(k)
+
   const [tgl, setTgl] = useState(awal?.tanggal || today)
   const [jenis, setJenis] = useState(awal?.jenis || opsi[0])
+  const [modeDiv, setModeDiv] = useState<'perUnit' | 'langsung'>(
+    awal ? (awal.perUnit && awal.perUnit > 0 ? 'perUnit' : 'langsung') : bisaPerUnit && opsi[0] === 'Dividen' ? 'perUnit' : 'langsung',
+  )
+  const [tglCatat, setTglCatat] = useState(awal?.tglCatat || awal?.tanggal || today)
+  const [perUnit, setPerUnit] = useState(awal?.perUnit ? String(awal.perUnit) : '')
+  const [pajak, setPajak] = useState(awal?.pajak != null ? String(awal.pajak) : k === 'ussaham' ? '15' : '0')
   const [jml, setJml] = useState(awal ? String(awal.jumlah) : '')
   const [err, setErr] = useState('')
 
+  const pakaiPerUnit = bisaPerUnit && jenis === 'Dividen' && modeDiv === 'perUnit'
+  const unitPadaTglCatat = pakaiPerUnit && tglCatat ? posisiPadaTanggal(k, a, tglCatat).jumlah : 0
+  const nilaiPerUnit = Number(perUnit.trim().replace(',', '.')) || 0
+  const nilaiPajak = Math.min(100, Math.max(0, Number(pajak.trim().replace(',', '.')) || 0))
+  const divKotor = unitPadaTglCatat * nilaiPerUnit
+  const divPotongan = divKotor * (nilaiPajak / 100)
+  const divBersih = Math.max(0, divKotor - divPotongan)
+  const uang = (n: number) => (usd ? `US$${n.toLocaleString(loc, { maximumFractionDigits: 4 })}` : rp(n))
+
   const kirim = () => {
-    const n = Number(jml.trim().replace(',', '.'))
     if (!tgl) return setErr(`${t('Tanggal diterima')} ${t('wajib diisi')}`)
     if (tgl > today) return setErr(t('Tanggal diterima tidak boleh di masa depan'))
+
+    if (pakaiPerUnit) {
+      if (!tglCatat) return setErr(`${t('Tanggal pencatatan (recording date)')} ${t('wajib diisi')}`)
+      if (unitPadaTglCatat <= 0) return setErr(t('Belum ada kepemilikan pada tanggal pencatatan tersebut'))
+      if (!perUnit.trim() || !isFinite(nilaiPerUnit) || nilaiPerUnit <= 0) {
+        return setErr(`${t('Dividen per lembar / unit')} ${t('harus lebih dari 0')}`)
+      }
+      onSave({
+        id: awal?.id || Math.random().toString(36).slice(2) + Date.now().toString(36),
+        tanggal: tgl,
+        jumlah: Number(divBersih.toFixed(usd ? 4 : 2)),
+        jenis,
+        tglCatat,
+        perUnit: nilaiPerUnit,
+        pajak: nilaiPajak,
+      })
+      return
+    }
+
+    const n = Number(jml.trim().replace(',', '.'))
     if (!jml.trim() || !isFinite(n) || n <= 0) return setErr(`${t('Jumlah diterima')} ${t('harus lebih dari 0')}`)
     onSave({ id: awal?.id || Math.random().toString(36).slice(2) + Date.now().toString(36), tanggal: tgl, jumlah: n, jenis })
   }
@@ -501,15 +539,83 @@ export function FormTerima({ k, a, awal, t, onSave, onClose }: {
       <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-white p-5 dark:bg-slate-900 sm:rounded-2xl" onClick={e => e.stopPropagation()}>
         <h2 className="mb-4 text-lg font-semibold">{t(awal ? 'Ubah penerimaan' : 'Catat penerimaan')} {nama}</h2>
         <div className="space-y-3">
-          <label className="block text-sm"><span className={lbl}>{t('Tanggal diterima')}</span><input type="date" max={today} value={tgl} onChange={e => setTgl(e.target.value)} /></label>
           <label className="block text-sm">
             <span className={lbl}>{t('Jenis penerimaan')}</span>
             <select value={jenis} onChange={e => setJenis(e.target.value)}>{opsi.map(o => <option key={o} value={o}>{t(o)}</option>)}</select>
           </label>
-          <label className="block text-sm">
-            <span className={lbl}>{usd ? t('Jumlah diterima (USD, setelah pajak)') : t('Jumlah diterima (Rp, setelah pajak)')}</span>
-            <InputUang lokal={t('id-ID').startsWith('id') ? 'id' : 'en'} value={jml} onChange={setJml} />
-          </label>
+
+          {bisaPerUnit && jenis === 'Dividen' && (
+            <label className="block text-sm">
+              <span className={lbl}>{t('Metode perhitungan')}</span>
+              <select value={modeDiv} onChange={e => setModeDiv(e.target.value as 'perUnit' | 'langsung')}>
+                <option value="perUnit">{t('Per lembar / unit (otomatis)')}</option>
+                <option value="langsung">{t('Nominal total langsung')}</option>
+              </select>
+            </label>
+          )}
+
+          {pakaiPerUnit ? (
+            <>
+              <label className="block text-sm">
+                <span className={lbl}>{t('Tanggal pencatatan (recording date)')}</span>
+                <input type="date" max={today} value={tglCatat} onChange={e => setTglCatat(e.target.value)} />
+              </label>
+
+              <label className="block text-sm">
+                <span className={lbl}>{t('Dividen per lembar / unit')} ({usd ? 'USD' : 'Rp'})</span>
+                <InputUang lokal={lokalUang} value={perUnit} onChange={setPerUnit} />
+              </label>
+
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block text-sm">
+                  <span className={lbl}>{t('Pajak dividen (%)')}</span>
+                  <input type="number" step="any" min="0" max="100" value={pajak} onChange={e => setPajak(e.target.value)} />
+                </label>
+                <label className="block text-sm">
+                  <span className={lbl}>{t('Tanggal diterima')}</span>
+                  <input type="date" max={today} value={tgl} onChange={e => setTgl(e.target.value)} />
+                </label>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 text-xs space-y-1 dark:border-slate-800 dark:bg-slate-800/50">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">{t('Kepemilikan pada tanggal pencatatan')}</span>
+                  <span className="font-medium tabular-nums">
+                    {unitPadaTglCatat > 0 ? labelJumlah(k, unitPadaTglCatat, raw, loc, t) : `0 (${t('Belum ada kepemilikan pada tanggal pencatatan tersebut')})`}
+                  </span>
+                </div>
+                {unitPadaTglCatat > 0 && nilaiPerUnit > 0 && (
+                  <>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">{t('Dividen kotor')}</span>
+                      <span className="tabular-nums">{uang(divKotor)}</span>
+                    </div>
+                    {nilaiPajak > 0 && (
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">{t('Potongan pajak')} ({nilaiPajak}%)</span>
+                        <span className="tabular-nums text-red-600">-{uang(divPotongan)}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between border-t border-slate-200 pt-1.5 font-semibold text-emerald-700 dark:border-slate-700 dark:text-emerald-400">
+                      <span>{t('Total dividen bersih diterima')}</span>
+                      <span className="tabular-nums">{uang(divBersih)}</span>
+                    </div>
+                  </>
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+              <label className="block text-sm">
+                <span className={lbl}>{t('Tanggal diterima')}</span>
+                <input type="date" max={today} value={tgl} onChange={e => setTgl(e.target.value)} />
+              </label>
+              <label className="block text-sm">
+                <span className={lbl}>{usd ? t('Jumlah diterima (USD, setelah pajak)') : t('Jumlah diterima (Rp, setelah pajak)')}</span>
+                <InputUang lokal={lokalUang} value={jml} onChange={setJml} />
+              </label>
+            </>
+          )}
         </div>
         {err && <p className="mt-3 text-sm text-red-600">{err}</p>}
         <div className="mt-5 flex justify-end gap-2">
