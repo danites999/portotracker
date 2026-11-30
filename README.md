@@ -12,7 +12,7 @@ Aplikasi web untuk mencatat dan memantau portofolio (saham, reksadana, crypto, e
 
 > *English summary:* "Buat Masa Depan" ("Build the Future") is a portfolio tracker and goal-planning web app aimed at Indonesian investors. It tracks stocks, mutual funds, crypto, gold, forex, property and deposits, shows allocation and performance against benchmarks, and helps plan financial goals. Built with Next.js, TypeScript and Tailwind. Supabase is optional: without it the app runs locally with data kept in the browser.
 
-**Demo:** <https://trackyourporto.vercel.app>
+**Demo:** <https://buatmasadepan.vercel.app>
 
 ## Tampilan
 
