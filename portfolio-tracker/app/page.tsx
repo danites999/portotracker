@@ -879,6 +879,7 @@ export default function Home() {
                     M={M}
                     t={t}
                     kurs={d.harga.kurs}
+                    onClose={() => setFokus(null)}
                     onTambahTrx={() => setFormTrx({ k: tab, aid: fAset.id })}
                     onImporTrx={() => setImporModal({ k: tab, aid: fAset.id })}
                     onUbahTrx={tid => setFormTrx({ k: tab, aid: fAset.id, tid })}
@@ -895,7 +896,7 @@ export default function Home() {
                   onEdit={id => setForm({ k: tab, id })}
                   onDel={hapus(tab)}
                   fokus={fAset ? fokus : null}
-                  onFokus={id => setFokus(fokus === id ? null : id)}
+                  onFokus={id => setFokus(id)}
                   bisaBeli={punyaTrx(tab)}
                   onBeli={id => setFormTrx({ k: tab, aid: id })}
                 />
