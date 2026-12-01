@@ -5,7 +5,7 @@
 @layer base {
   body {
     @apply bg-stone-50 text-slate-900 antialiased selection:bg-emerald-600/20 dark:bg-slate-950 dark:text-slate-100;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    font-family: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   }
 
   input:not([type="checkbox"]):not([type="radio"]),
