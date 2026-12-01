@@ -1,5 +1,5 @@
 'use client'
-import { useMemo, useState } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { Data, Kelas } from '@/lib/types'
 import { rp } from '@/lib/calc'
 import { hariIni } from '@/lib/seri'
@@ -7,7 +7,6 @@ import { InputAngka, parseAngka } from './InputAngka'
 import {
   ItemWatchlist,
   KelasWatchlist,
-  LABEL_KELAS_WATCHLIST,
   ambilWatchlist,
   hargaWatchlist,
   targetWatchlistTercapai,
@@ -15,8 +14,6 @@ import {
 
 const card = 'rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-slate-900/[0.02] transition-all duration-200 dark:border-slate-800/80 dark:bg-slate-900'
 const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36)
-
-const KELAS_LIST: KelasWatchlist[] = ['saham', 'ussaham', 'crypto', 'forex', 'emas']
 
 export function Watchlist({
   d,
@@ -29,13 +26,12 @@ export function Watchlist({
   t: (s: string) => string
   onSimpanWatchlist: (items: ItemWatchlist[]) => void
   onCekHarga: (kelas: KelasWatchlist, simbol: string) => Promise<void>
-  onTambahKePorto: (kelas: Kelas) => void
+  onTambahKePorto: (k: Kelas) => void
 }) {
   const items = useMemo(() => ambilWatchlist(d), [d])
-  const [filterKelas, setFilterKelas] = useState<'semua' | KelasWatchlist>('semua')
-  const [memuatHarga, setMemuatHarga] = useState(false)
-  const [formBuka, setFormBuka] = useState(false)
+  const [bukaForm, setBukaForm] = useState(false)
   const [editId, setEditId] = useState<string | null>(null)
+
   const [kelas, setKelas] = useState<KelasWatchlist>('saham')
   const [simbol, setSimbol] = useState('')
   const [nama, setNama] = useState('')
@@ -43,34 +39,47 @@ export function Watchlist({
   const [targetHarga, setTargetHarga] = useState('')
   const [catatan, setCatatan] = useState('')
 
-  const formatHargaItem = (k: KelasWatchlist, val: number) => {
-    if (!(val > 0)) return '-'
-    if (k === 'ussaham') return `US$${val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-    return rp(val)
+  useEffect(() => {
+    items.forEach(it => {
+      onCekHarga(it.kelas, it.simbol)
+    })
+  }, [items, onCekHarga])
+
+  const simpanItem = (e: React.FormEvent) => {
+    e.preventDefault()
+    const sym = simbol.trim().toUpperCase()
+    const tgt = parseAngka(targetHarga)
+    if (!sym || tgt <= 0) return
+
+    const itemBaru: ItemWatchlist = {
+      id: editId || uid(),
+      kelas,
+      simbol: sym,
+      nama: nama.trim() || sym,
+      kondisi,
+      targetHarga: tgt,
+      catatan: catatan.trim() || undefined,
+      dibuat: hariIni(),
+    }
+
+    const next = editId
+      ? items.map(it => (it.id === editId ? itemBaru : it))
+      : [itemBaru, ...items]
+
+    onSimpanWatchlist(next)
+    tutupForm()
   }
 
-  const tercapaiList = useMemo(
-    () => items.filter(it => targetWatchlistTercapai(it, hargaWatchlist(it, d))),
-    [items, d],
-  )
-
-  const tampilItems = useMemo(
-    () => (filterKelas === 'semua' ? items : items.filter(it => it.kelas === filterKelas)),
-    [items, filterKelas],
-  )
-
-  const resetForm = () => {
-    setFormBuka(false)
+  const tutupForm = () => {
+    setBukaForm(false)
     setEditId(null)
-    setKelas('saham')
     setSimbol('')
     setNama('')
-    setKondisi('dibawah')
     setTargetHarga('')
     setCatatan('')
   }
 
-  const mulaiEdit = (it: ItemWatchlist) => {
+  const editItem = (it: ItemWatchlist) => {
     setEditId(it.id)
     setKelas(it.kelas)
     setSimbol(it.simbol)
@@ -78,50 +87,18 @@ export function Watchlist({
     setKondisi(it.kondisi)
     setTargetHarga(String(it.targetHarga))
     setCatatan(it.catatan || '')
-    setFormBuka(true)
-  }
-
-  const simpanItem = async (e: React.FormEvent) => {
-    e.preventDefault()
-    const symBersih =
-      kelas === 'emas'
-        ? 'EMAS'
-        : kelas === 'crypto'
-          ? simbol.trim().toLowerCase()
-          : simbol.trim().toUpperCase().replace(/\.JK$/i, '')
-    const targetNum = Math.abs(parseAngka(targetHarga))
-    if (!symBersih || targetNum <= 0) return
-
-    const itemBaru: ItemWatchlist = {
-      id: editId || uid(),
-      kelas,
-      simbol: symBersih,
-      nama: nama.trim() || (kelas === 'emas' ? 'Emas Dunia per gram' : symBersih.toUpperCase()),
-      kondisi,
-      targetHarga: targetNum,
-      catatan: catatan.trim() || undefined,
-      dibuat: hariIni(),
-    }
-
-    const berikut = editId
-      ? items.map(x => (x.id === editId ? itemBaru : x))
-      : [itemBaru, ...items]
-
-    onSimpanWatchlist(berikut)
-    resetForm()
-
-    setMemuatHarga(true)
-    try {
-      await onCekHarga(kelas, symBersih)
-    } finally {
-      setMemuatHarga(false)
-    }
+    setBukaForm(true)
   }
 
   const hapusItem = (id: string) => {
     if (!confirm('Hapus aset ini dari watchlist?')) return
-    onSimpanWatchlist(items.filter(x => x.id !== id))
+    onSimpanWatchlist(items.filter(it => it.id !== id))
   }
+
+  const tercapaiCount = useMemo(
+    () => items.filter(it => targetWatchlistTercapai(it, hargaWatchlist(it, d))).length,
+    [items, d],
+  )
 
   return (
     <div className="space-y-4">
@@ -136,82 +113,78 @@ export function Watchlist({
           type="button"
           className="btn-p text-xs"
           onClick={() => {
-            if (formBuka) resetForm()
-            else setFormBuka(true)
+            tutupForm()
+            setBukaForm(true)
           }}
         >
-          {formBuka ? t('Tutup') : '+ Tambah Watchlist'}
+          + Tambah Watchlist
         </button>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
         <div className={card}>
           <p className="text-xs font-medium text-slate-500">Total Aset Dipantau</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums">{items.length}</p>
+          <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums">{items.length}</p>
         </div>
+
         <div className={card}>
           <p className="text-xs font-medium text-slate-500">Target Harga Tercapai</p>
-          <p className={`mt-1 text-2xl font-bold tabular-nums ${tercapaiList.length > 0 ? 'text-emerald-600' : ''}`}>
-            {tercapaiList.length}
+          <p className="mt-1 text-2xl font-bold tracking-tight text-emerald-600 tabular-nums dark:text-emerald-400">
+            {tercapaiCount}
           </p>
         </div>
+
         <div className={card}>
           <p className="text-xs font-medium text-slate-500">Menunggu Harga Target</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums">{Math.max(0, items.length - tercapaiList.length)}</p>
+          <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums">
+            {items.length - tercapaiCount}
+          </p>
         </div>
       </div>
 
-      {formBuka && (
-        <form onSubmit={simpanItem} className={`animate-expand-card ${card} space-y-3 border-emerald-500/40`}>
+      {bukaForm && (
+        <form onSubmit={simpanItem} className={`animate-expand-card ${card} space-y-3.5 border-emerald-500/40`}>
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold">
               {editId ? 'Ubah Target Watchlist' : 'Tambah Aset ke Watchlist'}
             </h3>
-            <button type="button" className="btn !px-2 !py-1 text-xs" onClick={resetForm}>
+            <button type="button" className="btn !px-2 !py-1 text-xs" onClick={tutupForm}>
               ✕
             </button>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label className="block text-xs">
               <span className="mb-1 block text-slate-500">Kelas Aset</span>
               <select
                 value={kelas}
-                onChange={e => {
-                  const k = e.target.value as KelasWatchlist
-                  setKelas(k)
-                  if (k === 'emas') {
-                    setSimbol('EMAS')
-                    setNama('Emas Dunia per gram')
-                  } else {
-                    setSimbol('')
-                    setNama('')
-                  }
-                }}
+                onChange={e => setKelas(e.target.value as KelasWatchlist)}
               >
-                {KELAS_LIST.map(k => (
-                  <option key={k} value={k}>{LABEL_KELAS_WATCHLIST[k]}</option>
-                ))}
+                <option value="saham">Saham Indonesia</option>
+                <option value="ussaham">Saham AS / ETF</option>
+                <option value="crypto">Crypto</option>
+                <option value="forex">Forex</option>
+                <option value="emas">Emas</option>
               </select>
             </label>
 
-            {kelas !== 'emas' && (
-              <label className="block text-xs">
-                <span className="mb-1 block text-slate-500">
-                  {kelas === 'crypto'
-                    ? 'CoinGecko ID, misal bitcoin *'
-                    : kelas === 'forex'
-                      ? 'Kode Mata Uang, misal USD *'
-                      : 'Kode Ticker, misal BBCA *'}
-                </span>
-                <input
-                  required
-                  placeholder={kelas === 'crypto' ? 'bitcoin' : kelas === 'forex' ? 'USD' : 'BBCA'}
-                  value={simbol}
-                  onChange={e => setSimbol(e.target.value)}
-                />
-              </label>
-            )}
+            <label className="block text-xs">
+              <span className="mb-1 block text-slate-500">
+                {kelas === 'crypto'
+                  ? 'CoinGecko ID, misal bitcoin *'
+                  : kelas === 'forex'
+                  ? 'Kode Mata Uang, misal USD *'
+                  : kelas === 'emas'
+                  ? 'Simbol (EMAS) *'
+                  : 'Kode Ticker, misal BBCA *'}
+              </span>
+              <input
+                required
+                placeholder={kelas === 'crypto' ? 'bitcoin' : kelas === 'ussaham' ? 'AAPL' : 'BBCA'}
+                value={simbol}
+                onChange={e => setSimbol(e.target.value)}
+              />
+            </label>
 
             <label className="block text-xs">
               <span className="mb-1 block text-slate-500">Nama Tampilan</span>
@@ -232,14 +205,14 @@ export function Watchlist({
                 <option value="diatas">Target Breakout / Jual · Harga ≥ Target</option>
               </select>
             </label>
+          </div>
 
+          <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-xs">
-              <span className="mb-1 block text-slate-500">
-                Harga Target · {kelas === 'ussaham' ? 'USD' : 'IDR'} *
-              </span>
+              <span className="mb-1 block text-slate-500">Harga Target *</span>
               <InputAngka
                 required
-                placeholder={kelas === 'ussaham' ? '120.5' : '8500'}
+                placeholder="9000"
                 value={targetHarga}
                 onChange={e => setTargetHarga(e.target.value)}
               />
@@ -256,133 +229,112 @@ export function Watchlist({
           </div>
 
           <div className="flex justify-end gap-2">
-            <button type="button" className="btn text-xs" onClick={resetForm}>
+            <button type="button" className="btn text-xs" onClick={tutupForm}>
               {t('Batal')}
             </button>
-            <button type="submit" className="btn-p text-xs" disabled={memuatHarga}>
-              {memuatHarga ? t('Memuat…') : t('Simpan')}
+            <button type="submit" className="btn-p text-xs">
+              {t('Simpan')}
             </button>
           </div>
         </form>
       )}
 
-      {items.length > 0 && (
-        <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
-          <button
-            type="button"
-            onClick={() => setFilterKelas('semua')}
-            className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-              filterKelas === 'semua'
-                ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
-                : 'bg-slate-200/70 text-slate-600 hover:bg-slate-200 dark:bg-slate-900 dark:text-slate-400'
-            }`}
-          >
-            Semua · {items.length}
-          </button>
-          {KELAS_LIST.map(k => {
-            const cnt = items.filter(it => it.kelas === k).length
-            if (!cnt) return null
-            return (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setFilterKelas(k)}
-                className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                  filterKelas === k
-                    ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
-                    : 'bg-slate-200/70 text-slate-600 hover:bg-slate-200 dark:bg-slate-900 dark:text-slate-400'
-                }`}
-              >
-                {LABEL_KELAS_WATCHLIST[k]} · {cnt}
-              </button>
-            )
-          })}
-        </div>
-      )}
-
-      {tampilItems.length === 0 ? (
+      {items.length === 0 ? (
         <div className={`${card} py-12 text-center text-sm text-slate-500`}>
           Belum ada aset di daftar pantauan. Tambahkan saham, kripto, forex, atau emas incaranmu.
         </div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {tampilItems.map(it => {
-            const kini = hargaWatchlist(it, d)
-            const kena = targetWatchlistTercapai(it, kini)
-            const selisihPct = kini > 0 ? ((it.targetHarga - kini) / kini) * 100 : null
+          {items.map(it => {
+            const hrg = hargaWatchlist(it, d)
+            const tercapai = targetWatchlistTercapai(it, hrg)
+            const selisih = hrg > 0 ? ((hrg - it.targetHarga) / it.targetHarga) * 100 : 0
 
             return (
               <div
                 key={it.id}
-                className={`${card} flex flex-col justify-between hover:-translate-y-0.5 hover:shadow-md ${
-                  kena ? 'border-emerald-500 ring-1 ring-emerald-500/40 bg-emerald-50/30 dark:bg-emerald-950/20' : ''
+                className={`${card} flex flex-col justify-between transition hover:-translate-y-0.5 hover:shadow-md ${
+                  tercapai ? 'border-emerald-500/60 bg-emerald-50/40 dark:bg-emerald-950/20' : ''
                 }`}
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                          {LABEL_KELAS_WATCHLIST[it.kelas]}
+                      <div className="flex items-center gap-1.5">
+                        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                          {it.kelas.toUpperCase()}
                         </span>
-                        {kena && (
+                        {tercapai && (
                           <span className="rounded-md bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white">
                             🎯 Target Tercapai
                           </span>
                         )}
                       </div>
-                      <h3 className="mt-1.5 font-bold">{it.nama}</h3>
-                      {it.nama.toUpperCase() !== it.simbol.toUpperCase() && (
-                        <p className="text-[11px] uppercase text-slate-500">{it.simbol}</p>
-                      )}
+                      <h3 className="mt-1.5 text-base font-bold">{it.simbol}</h3>
+                      <p className="text-xs text-slate-500">{it.nama}</p>
                     </div>
+
                     <div className="flex gap-2 text-xs">
-                      <button type="button" className="text-blue-600 hover:underline" onClick={() => mulaiEdit(it)}>
+                      <button
+                        type="button"
+                        className="text-blue-600 hover:underline"
+                        onClick={() => editItem(it)}
+                      >
                         {t('Ubah')}
                       </button>
-                      <button type="button" className="text-red-600 hover:underline" onClick={() => hapusItem(it.id)}>
+                      <button
+                        type="button"
+                        className="text-red-600 hover:underline"
+                        onClick={() => hapusItem(it.id)}
+                      >
                         {t('Hapus')}
                       </button>
                     </div>
                   </div>
 
-                  <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl bg-slate-50/90 p-2.5 dark:bg-slate-800/50">
+                  <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-2.5 dark:bg-slate-800/50">
                     <div>
                       <p className="text-[11px] text-slate-500">Harga Pasar</p>
                       <p className="mt-0.5 text-sm font-bold tabular-nums">
-                        {kini > 0 ? formatHargaItem(it.kelas, kini) : 'Memuat…'}
+                        {hrg > 0 ? (it.kelas === 'ussaham' ? `US$${hrg}` : rp(hrg)) : 'Memuat…'}
                       </p>
                     </div>
+
                     <div>
                       <p className="text-[11px] text-slate-500">
                         {it.kondisi === 'dibawah' ? 'Target Beli ≤' : 'Target Jual ≥'}
                       </p>
-                      <p className="mt-0.5 text-sm font-bold text-emerald-600 tabular-nums dark:text-emerald-400">
-                        {formatHargaItem(it.kelas, it.targetHarga)}
+                      <p className="mt-0.5 text-sm font-bold tabular-nums">
+                        {it.kelas === 'ussaham' ? `US$${it.targetHarga}` : rp(it.targetHarga)}
                       </p>
                     </div>
                   </div>
 
-                  {selisihPct !== null && (
-                    <p className={`mt-2 text-xs font-medium tabular-nums ${kena ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500'}`}>
-                      {kena
-                        ? 'Harga sudah masuk area target!'
-                        : `Jarak ke target: ${selisihPct >= 0 ? '+' : ''}${selisihPct.toFixed(2)}%`}
+                  {hrg > 0 && (
+                    <p className={`mt-2 text-[11px] font-medium tabular-nums ${selisih <= 0 ? 'text-emerald-600' : 'text-slate-500'}`}>
+                      Jarak ke target: {selisih >= 0 ? '+' : ''}{selisih.toFixed(2)}%
                     </p>
                   )}
 
-                  {it.catatan && (
-                    <p className="mt-1.5 text-xs text-slate-500">{it.catatan}</p>
-                  )}
+                  {it.catatan && <p className="mt-1 text-xs text-slate-500">{it.catatan}</p>}
                 </div>
 
-                <div className="mt-4 border-t border-slate-200/70 pt-3 dark:border-slate-800">
+                <div className="mt-4 pt-2 border-t border-slate-200/70 dark:border-slate-800">
                   <button
                     type="button"
-                    className={`w-full text-xs ${kena ? 'btn-p' : 'btn'}`}
-                    onClick={() => onTambahKePorto(it.kelas)}
+                    className="btn w-full !py-1 text-xs"
+                    onClick={() => {
+                      const mapping: Record<string, Kelas> = {
+                        saham: 'saham',
+                        ussaham: 'ussaham',
+                        crypto: 'crypto',
+                        forex: 'forex',
+                        emas: 'emas',
+                      }
+                      onTambahKePorto(mapping[it.kelas] || 'saham')
+                    }}
                   >
-                    + Catat ke Portofolio {LABEL_KELAS_WATCHLIST[it.kelas]}
+                    + Catat ke Portofolio
                   </button>
                 </div>
               </div>
