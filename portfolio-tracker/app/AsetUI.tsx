@@ -540,7 +540,7 @@ export function RiwayatTerima({ k, a, M, t, onTambah, onUbah, onHapus }: {
                 <tr key={x.id} className="border-t border-slate-200/80 transition-colors hover:bg-slate-50/70 dark:border-slate-800 dark:hover:bg-slate-800/30">
                   <td className={`${td} whitespace-nowrap tabular-nums`}>{tgl(x.tanggal)}</td>
                   <td className={td}>
-                    <span>{t(x.jenis)}</span>
+                    <span>{x.jenis}</span>
                     {x.perUnit && x.perUnit > 0 && (
                       <span className="block text-xs text-slate-500 tabular-nums">
                         {uang(x.perUnit)} {t('per lembar/unit')}{x.tglCatat ? ` · ${t('tgl catat')} ${tgl(x.tglCatat)}` : ''}
