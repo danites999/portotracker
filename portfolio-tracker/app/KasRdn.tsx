@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { Data } from '@/lib/types'
 import { rp } from '@/lib/calc'
 import { hariIni } from '@/lib/seri'
+import { InputAngka, parseAngka } from './InputAngka'
 import {
   AkunKas,
   MutasiKas,
@@ -66,7 +67,7 @@ export function KasRdn({
   const simpanAkun = (e: React.FormEvent) => {
     e.preventDefault()
     if (!formAkun || !formAkun.nama.trim()) return
-    const saldoNum = Math.max(0, Number(formAkun.saldo) || 0)
+    const saldoNum = Math.max(0, parseAngka(formAkun.saldo))
     const idBaru = formAkun.id || uid()
     const akunBaru: AkunKas = {
       id: idBaru,
@@ -116,7 +117,7 @@ export function KasRdn({
     e.preventDefault()
     if (!formMutasi) return
     const akun = kas.find(a => a.id === formMutasi.akunId)
-    const jml = Math.abs(Number(formMutasi.jumlah) || 0)
+    const jml = Math.abs(parseAngka(formMutasi.jumlah))
     if (!akun || jml <= 0) return
 
     const saldoBaru =
@@ -146,7 +147,7 @@ export function KasRdn({
         <div>
           <h2 className="text-lg font-bold">Saldo Kas & RDN</h2>
           <p className="text-xs text-slate-500">
-            Catat dana tunai mengendap di Rekening Dana Nasabah (RDN), saldo USD, atau dompet kripto.
+            Catat dana tunai mengendap di Rekening Dana Nasabah, saldo USD, atau dompet kripto.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -185,7 +186,6 @@ export function KasRdn({
         </div>
       </div>
 
-      {/* Ringkasan Total Saldo Kas */}
       <div className="grid gap-3 sm:grid-cols-3">
         <div className={card}>
           <p className="text-xs font-medium text-slate-500">Total Saldo Kas & RDN</p>
@@ -223,7 +223,6 @@ export function KasRdn({
         </div>
       </div>
 
-      {/* Form Tambah / Edit Akun Kas */}
       {formAkun && (
         <form onSubmit={simpanAkun} className={`animate-expand-card ${card} space-y-3 border-emerald-500/40`}>
           <div className="flex items-center justify-between">
@@ -271,17 +270,14 @@ export function KasRdn({
                 value={formAkun.mata}
                 onChange={e => setFormAkun({ ...formAkun, mata: e.target.value as 'IDR' | 'USD' })}
               >
-                <option value="IDR">IDR (Rupiah)</option>
-                <option value="USD">USD (Dolar AS)</option>
+                <option value="IDR">IDR</option>
+                <option value="USD">USD</option>
               </select>
             </label>
 
             <label className="block text-xs">
               <span className="mb-1 block text-slate-500">Saldo Saat Ini *</span>
-              <input
-                type="number"
-                step="any"
-                min="0"
+              <InputAngka
                 required
                 placeholder="0"
                 value={formAkun.saldo}
@@ -291,7 +287,7 @@ export function KasRdn({
           </div>
 
           <label className="block text-xs">
-            <span className="mb-1 block text-slate-500">Catatan (opsional)</span>
+            <span className="mb-1 block text-slate-500">Catatan</span>
             <input
               placeholder="Contoh: Dana cadangan beli saham dividen"
               value={formAkun.catatan}
@@ -310,7 +306,6 @@ export function KasRdn({
         </form>
       )}
 
-      {/* Form Top Up / Penarikan */}
       {formMutasi && (
         <form onSubmit={simpanMutasi} className={`animate-expand-card ${card} space-y-3 border-blue-500/40`}>
           <div className="flex items-center justify-between">
@@ -329,7 +324,7 @@ export function KasRdn({
               >
                 {kas.map(a => (
                   <option key={a.id} value={a.id}>
-                    {a.nama} ({a.mata})
+                    {a.nama} · {a.mata}
                   </option>
                 ))}
               </select>
@@ -348,10 +343,7 @@ export function KasRdn({
 
             <label className="block text-xs">
               <span className="mb-1 block text-slate-500">Nominal *</span>
-              <input
-                type="number"
-                step="any"
-                min="0.01"
+              <InputAngka
                 required
                 placeholder="1000000"
                 value={formMutasi.jumlah}
@@ -370,7 +362,7 @@ export function KasRdn({
           </div>
 
           <label className="block text-xs">
-            <span className="mb-1 block text-slate-500">Keterangan (opsional)</span>
+            <span className="mb-1 block text-slate-500">Keterangan</span>
             <input
               placeholder="Contoh: Top up bulanan dari gaji"
               value={formMutasi.keterangan}
@@ -389,7 +381,6 @@ export function KasRdn({
         </form>
       )}
 
-      {/* Daftar Akun Kas & RDN */}
       {kas.length === 0 ? (
         <div className={`${card} py-12 text-center text-sm text-slate-500`}>
           Belum ada akun Kas atau RDN. Tekan <b>+ Tambah Akun Kas / RDN</b> untuk mulai mencatat saldo tunai.
@@ -479,7 +470,6 @@ export function KasRdn({
         </div>
       )}
 
-      {/* Riwayat Mutasi Kas */}
       {mutasi.length > 0 && (
         <div className={card}>
           <h3 className="mb-3 text-sm font-semibold">Riwayat Mutasi Kas & RDN</h3>
