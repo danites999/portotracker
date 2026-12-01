@@ -130,6 +130,15 @@ export default function Home() {
   }, [])
 
   useEffect(() => {
+    if (!setelanBuka) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSetelanBuka(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [setelanBuka])
+
+  useEffect(() => {
     if (!sb) return
     setOk(false)
     setD(kosong())
@@ -545,60 +554,6 @@ export default function Home() {
             >
               ⚙️ <span className="hidden sm:inline">{t('Pengaturan')}</span>
             </button>
-
-            {/* Popover Pengaturan */}
-            {setelanBuka && (
-              <>
-                <div className="fixed inset-0 z-20 animate-fade-in" onClick={() => setSetelanBuka(false)} />
-                <div className="animate-pop-in absolute right-0 top-11 z-30 w-72 space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl dark:border-slate-800 dark:bg-slate-900">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">{t('Pengaturan')}</span>
-                    <TemaToggle t={t} />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <label className="block text-xs">
-                      <span className="mb-1 block text-slate-500">{t('Bahasa')}</span>
-                      <select className="!py-1.5 text-xs" value={lang} onChange={e => pilihBahasa(e.target.value as Lang)}>
-                        <option value="id">Indonesia</option>
-                        <option value="en">English</option>
-                      </select>
-                    </label>
-                    <label className="block text-xs">
-                      <span className="mb-1 block text-slate-500">{t('Mata uang')}</span>
-                      <select className="!py-1.5 text-xs" value={mataTampil} onChange={e => pilihMata(e.target.value)}>
-                        {['IDR', 'USD', 'EUR', 'GBP', 'JPY', 'SGD', 'AUD', 'CNY', 'MYR', 'SAR', 'HKD', 'KRW', 'THB', 'CHF', 'CAD', 'NZD', 'INR', 'AED', 'PHP', 'TWD'].map(c => (
-                          <option key={c} value={c}>{c}</option>
-                        ))}
-                      </select>
-                    </label>
-                  </div>
-
-                  <label className="block text-xs">
-                    <span className="mb-1 block text-slate-500">Auto-refresh</span>
-                    <select className="!py-1.5 text-xs" value={every} onChange={e => setEvery(Number(e.target.value))}>
-                      <option value={0}>{t('Auto-refresh mati')}</option>
-                      <option value={1}>{t('Tiap 1 menit')}</option>
-                      <option value={5}>{t('Tiap 5 menit')}</option>
-                      <option value={15}>{t('Tiap 15 menit')}</option>
-                    </select>
-                  </label>
-
-                  {sb && (
-                    <div className="flex flex-col gap-1.5 border-t border-slate-200 pt-2.5 dark:border-slate-800">
-                      {namaDari(user?.email) && (
-                        <button className="btn w-full justify-start text-xs" onClick={() => { setSetelanBuka(false); setKodeModal('tawar') }}>
-                          🔑 {t('Kode pemulihan')}
-                        </button>
-                      )}
-                      <button className="btn w-full justify-start text-xs text-red-600" onClick={() => { setSetelanBuka(false); sb.auth.signOut(); setLayar('awal') }}>
-                        🚪 {t('Keluar')}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </>
-            )}
           </div>
         </div>
 
@@ -918,6 +873,7 @@ export default function Home() {
             t={t}
             aktif={tab}
             onPilih={(id: FiturId) => { setFokus(null); setTab(id) }}
+            onPengaturan={() => setSetelanBuka(true)}
             buka={rail}
             onBuka={bukaRail}
             mobileBuka={mobileFitur}
@@ -926,6 +882,82 @@ export default function Home() {
           />
         </div>
       </div>
+
+      {/* Modal Pop-up Pengaturan Modern */}
+      {setelanBuka && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('Pengaturan')}
+          className="no-print animate-fade-in fixed inset-0 z-40 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm"
+          onClick={() => setSetelanBuka(false)}
+        >
+          <div
+            className="animate-modal-pop w-full max-w-sm space-y-4 rounded-3xl border border-slate-200/90 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-200/80 pb-3 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <span className="text-base leading-none">⚙️</span>
+                <h2 className="text-base font-bold tracking-tight">{t('Pengaturan')}</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSetelanBuka(false)}
+                className="btn !px-2.5 !py-1 text-xs"
+              >
+                {t('Tutup')}
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between rounded-2xl bg-slate-50 px-3.5 py-2.5 dark:bg-slate-800/60">
+              <span className="text-xs font-medium text-slate-600 dark:text-slate-300">Tema tampilan</span>
+              <TemaToggle t={t} />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="block text-xs">
+                <span className="mb-1 block font-medium text-slate-500">{t('Bahasa')}</span>
+                <select className="!py-2 text-xs" value={lang} onChange={e => pilihBahasa(e.target.value as Lang)}>
+                  <option value="id">Indonesia</option>
+                  <option value="en">English</option>
+                </select>
+              </label>
+              <label className="block text-xs">
+                <span className="mb-1 block font-medium text-slate-500">{t('Mata uang')}</span>
+                <select className="!py-2 text-xs" value={mataTampil} onChange={e => pilihMata(e.target.value)}>
+                  {['IDR', 'USD', 'EUR', 'GBP', 'JPY', 'SGD', 'AUD', 'CNY', 'MYR', 'SAR', 'HKD', 'KRW', 'THB', 'CHF', 'CAD', 'NZD', 'INR', 'AED', 'PHP', 'TWD'].map(c => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <label className="block text-xs">
+              <span className="mb-1 block font-medium text-slate-500">Auto-refresh</span>
+              <select className="!py-2 text-xs" value={every} onChange={e => setEvery(Number(e.target.value))}>
+                <option value={0}>{t('Auto-refresh mati')}</option>
+                <option value={1}>{t('Tiap 1 menit')}</option>
+                <option value={5}>{t('Tiap 5 menit')}</option>
+                <option value={15}>{t('Tiap 15 menit')}</option>
+              </select>
+            </label>
+
+            {sb && (
+              <div className="flex flex-col gap-2 border-t border-slate-200/80 pt-3 dark:border-slate-800">
+                {namaDari(user?.email) && (
+                  <button className="btn w-full justify-start text-xs" onClick={() => { setSetelanBuka(false); setKodeModal('tawar') }}>
+                    🔑 {t('Kode pemulihan')}
+                  </button>
+                )}
+                <button className="btn w-full justify-start text-xs text-red-600" onClick={() => { setSetelanBuka(false); sb.auth.signOut(); setLayar('awal') }}>
+                  🚪 {t('Keluar')}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Navigasi Bawah Khusus Mobile / PWA */}
       <nav className="no-print fixed inset-x-0 bottom-0 z-20 flex min-h-[calc(3.5rem+env(safe-area-inset-bottom))] items-stretch justify-around border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-950/95 md:hidden">
