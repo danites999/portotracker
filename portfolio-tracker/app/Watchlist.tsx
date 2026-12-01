@@ -12,7 +12,8 @@ import {
   targetWatchlistTercapai,
 } from '@/lib/ekstra'
 
-const card = 'rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-slate-900/[0.02] transition-all duration-200 dark:border-slate-800/80 dark:bg-slate-900'
+const card =
+  'rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-slate-900/[0.02] transition-all duration-200 dark:border-slate-800/80 dark:bg-slate-900'
 const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36)
 
 export function Watchlist({
@@ -96,7 +97,9 @@ export function Watchlist({
   }
 
   const tercapaiCount = useMemo(
-    () => items.filter(it => targetWatchlistTercapai(it, hargaWatchlist(it, d))).length,
+    () =>
+      items.filter(it => targetWatchlistTercapai(it, hargaWatchlist(it, d)))
+        .length,
     [items, d],
   )
 
@@ -124,7 +127,9 @@ export function Watchlist({
       <div className="grid gap-3 sm:grid-cols-3">
         <div className={card}>
           <p className="text-xs font-medium text-slate-500">Total Aset Dipantau</p>
-          <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums">{items.length}</p>
+          <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums">
+            {items.length}
+          </p>
         </div>
 
         <div className={card}>
@@ -143,12 +148,19 @@ export function Watchlist({
       </div>
 
       {bukaForm && (
-        <form onSubmit={simpanItem} className={`animate-expand-card ${card} space-y-3.5 border-emerald-500/40`}>
+        <form
+          onSubmit={simpanItem}
+          className={`animate-expand-card ${card} space-y-3.5 border-emerald-500/40`}
+        >
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold">
               {editId ? 'Ubah Target Watchlist' : 'Tambah Aset ke Watchlist'}
             </h3>
-            <button type="button" className="btn !px-2 !py-1 text-xs" onClick={tutupForm}>
+            <button
+              type="button"
+              className="btn !px-2 !py-1 text-xs"
+              onClick={tutupForm}
+            >
               ✕
             </button>
           </div>
@@ -173,14 +185,20 @@ export function Watchlist({
                 {kelas === 'crypto'
                   ? 'CoinGecko ID, misal bitcoin *'
                   : kelas === 'forex'
-                  ? 'Kode Mata Uang, misal USD *'
-                  : kelas === 'emas'
-                  ? 'Simbol (EMAS) *'
-                  : 'Kode Ticker, misal BBCA *'}
+                    ? 'Kode Mata Uang, misal USD *'
+                    : kelas === 'emas'
+                      ? 'Simbol (EMAS) *'
+                      : 'Kode Ticker, misal BBCA *'}
               </span>
               <input
                 required
-                placeholder={kelas === 'crypto' ? 'bitcoin' : kelas === 'ussaham' ? 'AAPL' : 'BBCA'}
+                placeholder={
+                  kelas === 'crypto'
+                    ? 'bitcoin'
+                    : kelas === 'ussaham'
+                      ? 'AAPL'
+                      : 'BBCA'
+                }
                 value={simbol}
                 onChange={e => setSimbol(e.target.value)}
               />
@@ -199,10 +217,14 @@ export function Watchlist({
               <span className="mb-1 block text-slate-500">Kondisi Pengingat</span>
               <select
                 value={kondisi}
-                onChange={e => setKondisi(e.target.value as 'dibawah' | 'diatas')}
+                onChange={e =>
+                  setKondisi(e.target.value as 'dibawah' | 'diatas')
+                }
               >
                 <option value="dibawah">Target Beli · Harga ≤ Target</option>
-                <option value="diatas">Target Breakout / Jual · Harga ≥ Target</option>
+                <option value="diatas">
+                  Target Breakout / Jual · Harga ≥ Target
+                </option>
               </select>
             </label>
           </div>
@@ -248,13 +270,16 @@ export function Watchlist({
           {items.map(it => {
             const hrg = hargaWatchlist(it, d)
             const tercapai = targetWatchlistTercapai(it, hrg)
-            const selisih = hrg > 0 ? ((hrg - it.targetHarga) / it.targetHarga) * 100 : 0
+            const selisih =
+              hrg > 0 ? ((hrg - it.targetHarga) / it.targetHarga) * 100 : 0
 
             return (
               <div
                 key={it.id}
                 className={`${card} flex flex-col justify-between transition hover:-translate-y-0.5 hover:shadow-md ${
-                  tercapai ? 'border-emerald-500/60 bg-emerald-50/40 dark:bg-emerald-950/20' : ''
+                  tercapai
+                    ? 'border-emerald-500/60 bg-emerald-50/40 dark:bg-emerald-950/20'
+                    : ''
                 }`}
               >
                 <div>
@@ -296,30 +321,45 @@ export function Watchlist({
                     <div>
                       <p className="text-[11px] text-slate-500">Harga Pasar</p>
                       <p className="mt-0.5 text-sm font-bold tabular-nums">
-                        {hrg > 0 ? (it.kelas === 'ussaham' ? `US$${hrg}` : rp(hrg)) : 'Memuat…'}
+                        {hrg > 0
+                          ? it.kelas === 'ussaham'
+                            ? `US$${hrg}`
+                            : rp(hrg)
+                          : 'Memuat…'}
                       </p>
                     </div>
 
                     <div>
                       <p className="text-[11px] text-slate-500">
-                        {it.kondisi === 'dibawah' ? 'Target Beli ≤' : 'Target Jual ≥'}
+                        {it.kondisi === 'dibawah'
+                          ? 'Target Beli ≤'
+                          : 'Target Jual ≥'}
                       </p>
                       <p className="mt-0.5 text-sm font-bold tabular-nums">
-                        {it.kelas === 'ussaham' ? `US$${it.targetHarga}` : rp(it.targetHarga)}
+                        {it.kelas === 'ussaham'
+                          ? `US$${it.targetHarga}`
+                          : rp(it.targetHarga)}
                       </p>
                     </div>
                   </div>
 
                   {hrg > 0 && (
-                    <p className={`mt-2 text-[11px] font-medium tabular-nums ${selisih <= 0 ? 'text-emerald-600' : 'text-slate-500'}`}>
-                      Jarak ke target: {selisih >= 0 ? '+' : ''}{selisih.toFixed(2)}%
+                    <p
+                      className={`mt-2 text-[11px] font-medium tabular-nums ${
+                        selisih <= 0 ? 'text-emerald-600' : 'text-slate-500'
+                      }`}
+                    >
+                      Jarak ke target: {selisih >= 0 ? '+' : ''}
+                      {selisih.toFixed(2)}%
                     </p>
                   )}
 
-                  {it.catatan && <p className="mt-1 text-xs text-slate-500">{it.catatan}</p>}
+                  {it.catatan && (
+                    <p className="mt-1 text-xs text-slate-500">{it.catatan}</p>
+                  )}
                 </div>
 
-                <div className="mt-4 pt-2 border-t border-slate-200/70 dark:border-slate-800">
+                <div className="mt-4 border-t border-slate-200/70 pt-2 dark:border-slate-800">
                   <button
                     type="button"
                     className="btn w-full !py-1 text-xs"
