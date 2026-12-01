@@ -1107,7 +1107,7 @@ export function FormTerima({
         {punyaTrx(k) && (
           <div className="grid grid-cols-2 gap-2.5 rounded-2xl bg-slate-50/80 p-3 dark:bg-slate-800/40">
             <label className="block text-xs">
-              <span className="mb-1 block text-slate-500">Dividen per Unit</span>
+              <span className="mb-1 block font-medium text-slate-500">Dividen per Unit</span>
               <InputAngka
                 placeholder="0"
                 value={perUnit}
@@ -1123,7 +1123,7 @@ export function FormTerima({
             </label>
 
             <label className="block text-xs">
-              <span className="mb-1 block text-slate-500">Tanggal Catat</span>
+              <span className="mb-1 block font-medium text-slate-500">Tanggal Catat</span>
               <input
                 type="date"
                 value={tglCatat}
