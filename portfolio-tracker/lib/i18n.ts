@@ -71,13 +71,10 @@ export const en: Record<string, string> = {
   'Reset Data': 'Reset Data',
   'Catat dan pantau seluruh aset investasimu dalam satu tempat.': 'Track and monitor all your investment assets in one place.',
   'Pantau saham Indonesia, saham AS, reksadana, crypto, forex, emas, properti, hingga deposito secara real-time.': 'Monitor Indonesian stocks, US stocks, mutual funds, crypto, forex, gold, property, and time deposits in real time.',
-  '100% privat, tersimpan langsung di perangkatmu tanpa perlu daftar akun.': '100% private, stored directly on your device with no account required.',
   'Multi-Kelas Aset': 'Multi-Asset Class',
   'Harga Pasar Otomatis': 'Automatic Market Prices',
   'Simulasi Average': 'Average Simulator',
   'Analisis Pendapatan': 'Income Analysis',
-  'Privasi Terjaga': 'Privacy First',
-  'Gratis & Tanpa Login': 'Free & No Login',
   'Fitur Utama': 'Key Features',
 
   // Kelas Aset & Satuan
