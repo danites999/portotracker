@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { Data, Kelas } from '@/lib/types'
 import { rp } from '@/lib/calc'
 import { hariIni } from '@/lib/seri'
+import { InputAngka, parseAngka } from './InputAngka'
 import {
   ItemWatchlist,
   KelasWatchlist,
@@ -88,14 +89,14 @@ export function Watchlist({
         : kelas === 'crypto'
           ? simbol.trim().toLowerCase()
           : simbol.trim().toUpperCase().replace(/\.JK$/i, '')
-    const targetNum = Math.abs(Number(targetHarga) || 0)
+    const targetNum = Math.abs(parseAngka(targetHarga))
     if (!symBersih || targetNum <= 0) return
 
     const itemBaru: ItemWatchlist = {
       id: editId || uid(),
       kelas,
       simbol: symBersih,
-      nama: nama.trim() || (kelas === 'emas' ? 'Emas Dunia (per gram)' : symBersih.toUpperCase()),
+      nama: nama.trim() || (kelas === 'emas' ? 'Emas Dunia per gram' : symBersih.toUpperCase()),
       kondisi,
       targetHarga: targetNum,
       catatan: catatan.trim() || undefined,
@@ -143,7 +144,6 @@ export function Watchlist({
         </button>
       </div>
 
-      {/* Ringkasan Status Watchlist */}
       <div className="grid gap-3 sm:grid-cols-3">
         <div className={card}>
           <p className="text-xs font-medium text-slate-500">Total Aset Dipantau</p>
@@ -161,7 +161,6 @@ export function Watchlist({
         </div>
       </div>
 
-      {/* Form Tambah / Edit Watchlist */}
       {formBuka && (
         <form onSubmit={simpanItem} className={`animate-expand-card ${card} space-y-3 border-emerald-500/40`}>
           <div className="flex items-center justify-between">
@@ -183,7 +182,7 @@ export function Watchlist({
                   setKelas(k)
                   if (k === 'emas') {
                     setSimbol('EMAS')
-                    setNama('Emas Dunia (per gram)')
+                    setNama('Emas Dunia per gram')
                   } else {
                     setSimbol('')
                     setNama('')
@@ -200,10 +199,10 @@ export function Watchlist({
               <label className="block text-xs">
                 <span className="mb-1 block text-slate-500">
                   {kelas === 'crypto'
-                    ? 'CoinGecko ID (contoh: bitcoin, solana) *'
+                    ? 'CoinGecko ID, misal bitcoin *'
                     : kelas === 'forex'
-                      ? 'Kode Mata Uang (contoh: USD, SGD) *'
-                      : 'Kode Ticker (contoh: BBCA, NVDA) *'}
+                      ? 'Kode Mata Uang, misal USD *'
+                      : 'Kode Ticker, misal BBCA *'}
                 </span>
                 <input
                   required
@@ -215,7 +214,7 @@ export function Watchlist({
             )}
 
             <label className="block text-xs">
-              <span className="mb-1 block text-slate-500">Nama Tampilan (opsional)</span>
+              <span className="mb-1 block text-slate-500">Nama Tampilan</span>
               <input
                 placeholder="Contoh: Bank Central Asia"
                 value={nama}
@@ -229,28 +228,25 @@ export function Watchlist({
                 value={kondisi}
                 onChange={e => setKondisi(e.target.value as 'dibawah' | 'diatas')}
               >
-                <option value="dibawah">Target Beli (Harga ≤ Target)</option>
-                <option value="diatas">Target Breakout / Jual (Harga ≥ Target)</option>
+                <option value="dibawah">Target Beli · Harga ≤ Target</option>
+                <option value="diatas">Target Breakout / Jual · Harga ≥ Target</option>
               </select>
             </label>
 
             <label className="block text-xs">
               <span className="mb-1 block text-slate-500">
-                Harga Target ({kelas === 'ussaham' ? 'USD' : 'IDR'}) *
+                Harga Target · {kelas === 'ussaham' ? 'USD' : 'IDR'} *
               </span>
-              <input
-                type="number"
-                step="any"
-                min="0.0001"
+              <InputAngka
                 required
-                placeholder={kelas === 'ussaham' ? '120' : '8500'}
+                placeholder={kelas === 'ussaham' ? '120.5' : '8500'}
                 value={targetHarga}
                 onChange={e => setTargetHarga(e.target.value)}
               />
             </label>
 
             <label className="block text-xs">
-              <span className="mb-1 block text-slate-500">Catatan Strategi (opsional)</span>
+              <span className="mb-1 block text-slate-500">Catatan Strategi</span>
               <input
                 placeholder="Contoh: Area support kuat / cicil 3 tahap"
                 value={catatan}
@@ -270,7 +266,6 @@ export function Watchlist({
         </form>
       )}
 
-      {/* Filter Kelas */}
       {items.length > 0 && (
         <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
           <button
@@ -282,7 +277,7 @@ export function Watchlist({
                 : 'bg-slate-200/70 text-slate-600 hover:bg-slate-200 dark:bg-slate-900 dark:text-slate-400'
             }`}
           >
-            Semua ({items.length})
+            Semua · {items.length}
           </button>
           {KELAS_LIST.map(k => {
             const cnt = items.filter(it => it.kelas === k).length
@@ -298,14 +293,13 @@ export function Watchlist({
                     : 'bg-slate-200/70 text-slate-600 hover:bg-slate-200 dark:bg-slate-900 dark:text-slate-400'
                 }`}
               >
-                {LABEL_KELAS_WATCHLIST[k]} ({cnt})
+                {LABEL_KELAS_WATCHLIST[k]} · {cnt}
               </button>
             )
           })}
         </div>
       )}
 
-      {/* Daftar Item Watchlist */}
       {tampilItems.length === 0 ? (
         <div className={`${card} py-12 text-center text-sm text-slate-500`}>
           Belum ada aset di daftar pantauan. Tambahkan saham, kripto, forex, atau emas incaranmu.
@@ -361,7 +355,7 @@ export function Watchlist({
                     </div>
                     <div>
                       <p className="text-[11px] text-slate-500">
-                        {it.kondisi === 'dibawah' ? 'Target Beli (≤)' : 'Target Jual (≥)'}
+                        {it.kondisi === 'dibawah' ? 'Target Beli ≤' : 'Target Jual ≥'}
                       </p>
                       <p className="mt-0.5 text-sm font-bold text-emerald-600 tabular-nums dark:text-emerald-400">
                         {formatHargaItem(it.kelas, it.targetHarga)}
