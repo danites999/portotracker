@@ -383,7 +383,7 @@ export function KasRdn({
 
       {kas.length === 0 ? (
         <div className={`${card} py-12 text-center text-sm text-slate-500`}>
-          Belum ada akun Kas atau RDN. Tekan <b>+ Tambah Akun Kas / RDN</b> untuk mulai mencatat saldo tunai.
+          Belum ada akun Kas atau RDN. Tekan + Tambah Akun Kas / RDN untuk mulai mencatat saldo tunai.
         </div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
