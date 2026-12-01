@@ -1,13 +1,26 @@
 'use client'
 import { RefObject } from 'react'
 
-export type FiturId = 'charts' | 'rebalancing' | 'analisis' | 'perencanaan' | 'performa' | 'kalender' | 'kalkulator'
+export type FiturId =
+  | 'kas'
+  | 'watchlist'
+  | 'pendapatan'
+  | 'charts'
+  | 'rebalancing'
+  | 'analisis'
+  | 'perencanaan'
+  | 'performa'
+  | 'kalender'
+  | 'kalkulator'
 
 const DAFTAR: { id: FiturId; label: string; ikon: string }[] = [
+  { id: 'kas', label: 'Saldo Kas & RDN', ikon: '💳' },
+  { id: 'watchlist', label: 'Watchlist & Target', ikon: '🎯' },
+  { id: 'pendapatan', label: 'Pendapatan & Peringkat', ikon: '🏆' },
   { id: 'charts', label: 'Charts', ikon: '📈' },
   { id: 'rebalancing', label: 'Rebalancing', ikon: '⚖️' },
   { id: 'analisis', label: 'Analisis & alokasi dana', ikon: '🧭' },
-  { id: 'perencanaan', label: 'Perencanaan tujuan', ikon: '🎯' },
+  { id: 'perencanaan', label: 'Perencanaan tujuan', ikon: '🚀' },
   { id: 'performa', label: 'Performa vs Benchmark', ikon: '🏁' },
   { id: 'kalender', label: 'Kalender ekonomi', ikon: '📅' },
   { id: 'kalkulator', label: 'Kalkulator forex', ikon: '💱' },
@@ -94,7 +107,7 @@ export function PanelFitur({
           onClick={() => onMobileBuka?.(false)}
         >
           <div
-            className="animate-sheet-up w-full rounded-t-3xl border-t border-slate-200/80 bg-white p-5 pb-[calc(2rem+env(safe-area-inset-bottom))] shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            className="animate-sheet-up max-h-[85vh] w-full overflow-y-auto rounded-t-3xl border-t border-slate-200/80 bg-white p-5 pb-[calc(2rem+env(safe-area-inset-bottom))] shadow-2xl dark:border-slate-800 dark:bg-slate-900"
             onClick={e => e.stopPropagation()}
           >
             <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-slate-300 dark:bg-slate-700" />
