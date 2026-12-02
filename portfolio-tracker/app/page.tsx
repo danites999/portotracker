@@ -1203,7 +1203,6 @@ export default function Home() {
             t={t}
             aktif={tab}
             onPilih={(id: FiturId) => { setFokus(null); setTab(id) }}
-            onPengaturan={() => setSetelanBuka(true)}
             buka={rail}
             onBuka={bukaRail}
             mobileBuka={mobileFitur}
