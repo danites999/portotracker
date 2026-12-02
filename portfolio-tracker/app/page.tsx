@@ -17,6 +17,23 @@ import { PanelFitur, FiturId } from './PanelFitur'
 import { Analisis } from './Analisis'
 import { Perencanaan } from './Perencanaan'
 import { KalkulatorForex } from './KalkulatorForex'
+import { KasRdn } from './KasRdn'
+import { Watchlist } from './Watchlist'
+import { PendapatanPeringkat } from './PendapatanPeringkat'
+import {
+  AkunKas,
+  DataEkstra,
+  ItemWatchlist,
+  KelasWatchlist,
+  MutasiKas,
+  ambilAutoSyncKas,
+  ambilKas,
+  ambilMutasiKas,
+  ambilWatchlist,
+  hargaWatchlist,
+  hitungTotalKasIDR,
+  targetWatchlistTercapai,
+} from '@/lib/ekstra'
 import { punyaTrx, daftarTrx, ringkasTrx, terapkan, KUNCI } from '@/lib/transaksi'
 import { Cache, kunciSeri, dariApi, simbolApi, totalHarian, ringkas, hariIni } from '@/lib/seri'
 import { namaDari, namaSapaan } from '@/lib/akun'
@@ -73,7 +90,7 @@ const topik = (k: Kelas, lang: Lang, a?: any): string => {
 export default function Home() {
   const [d, setD] = useState<Data>(kosong())
   const [ok, setOk] = useState(false)
-  const [tab, setTab] = useState<'ringkasan' | 'charts' | 'kalender' | 'rebalancing' | 'performa' | 'analisis' | 'perencanaan' | 'kalkulator' | Kelas>('ringkasan')
+  const [tab, setTab] = useState<'ringkasan' | FiturId | Kelas>('ringkasan')
   const [kelasAkhir, setKelasAkhir] = useState<Kelas>('saham')
   const [subTab, setSubTab] = useState<'dimiliki' | 'terjual'>('dimiliki')
   const [rail, setRail] = useState(true)
@@ -206,14 +223,38 @@ export default function Home() {
     setLoad(true)
     setCache(p => Object.fromEntries(Object.entries(p).filter(([, v]) => v !== 'gagal')))
     const cur = ref.current
-    const kode = Array.from(new Set(cur.saham.map(a => a.kode))).join(',')
-    const ids = Array.from(new Set(cur.crypto.map(a => a.coinId))).join(',')
-    const kodeUs = Array.from(new Set((cur.ussaham || []).map(a => a.kode))).join(',')
-    const mt = Array.from(new Set([...cur.forex.map(a => a.mata), ...((cur.ussaham || []).length ? ['USD'] : [])])).join(',')
+    const wl = ambilWatchlist(cur)
+    const kode = Array.from(
+      new Set([
+        ...cur.saham.map(a => a.kode),
+        ...wl.filter(w => w.kelas === 'saham').map(w => w.simbol.toUpperCase()),
+      ]),
+    ).join(',')
+    const ids = Array.from(
+      new Set([
+        ...cur.crypto.map(a => a.coinId),
+        ...wl.filter(w => w.kelas === 'crypto').map(w => w.simbol.toLowerCase()),
+      ]),
+    ).join(',')
+    const kodeUs = Array.from(
+      new Set([
+        ...(cur.ussaham || []).map(a => a.kode),
+        ...wl.filter(w => w.kelas === 'ussaham').map(w => w.simbol.toUpperCase()),
+      ]),
+    ).join(',')
+    const mt = Array.from(
+      new Set([
+        ...cur.forex.map(a => a.mata),
+        ...wl.filter(w => w.kelas === 'forex').map(w => w.simbol.toUpperCase()),
+        ...((cur.ussaham || []).length || ambilKas(cur).some(k => k.mata === 'USD') ? ['USD'] : []),
+      ]),
+    ).join(',')
+    const butuhEmas = cur.emas.length > 0 || wl.some(w => w.kelas === 'emas')
+
     const [s, c, f, u] = await Promise.all([
       kode ? fetch(`/api/saham?kode=${kode}`).then(r => r.json()).catch(() => null) : Promise.resolve(null),
-      fetch(`/api/crypto?ids=${ids}`).then(r => r.json()).catch(() => null),
-      mt || cur.emas.length ? fetch(`/api/forex?mata=${mt}${cur.emas.length ? '&emas=1' : ''}`).then(r => r.json()).catch(() => null) : Promise.resolve(null),
+      ids ? fetch(`/api/crypto?ids=${ids}`).then(r => r.json()).catch(() => null) : Promise.resolve(null),
+      mt || butuhEmas ? fetch(`/api/forex?mata=${mt}${butuhEmas ? '&emas=1' : ''}`).then(r => r.json()).catch(() => null) : Promise.resolve(null),
       kodeUs ? fetch(`/api/ussaham?kode=${encodeURIComponent(kodeUs)}`).then(r => r.json()).catch(() => null) : Promise.resolve(null),
     ])
     const now = new Date().toISOString()
@@ -249,6 +290,25 @@ export default function Home() {
     ]
     setMsg(bad.length ? `${t('Gagal mengambil harga')}: ${bad.join(', ')}. ${t('Memakai harga terakhir yang tersimpan.')}` : '')
     setLoad(false)
+  }, [])
+
+  const cekHargaWatchlistItem = useCallback(async (k: KelasWatchlist, sym: string) => {
+    if (k === 'saham') {
+      const r = await fetch(`/api/saham?kode=${encodeURIComponent(sym)}`).then(x => x.json()).catch(() => null)
+      if (r?.harga) setD(p => ({ ...p, harga: { ...p.harga, saham: { ...p.harga.saham, ...r.harga } } }))
+    } else if (k === 'ussaham') {
+      const r = await fetch(`/api/ussaham?kode=${encodeURIComponent(sym)}`).then(x => x.json()).catch(() => null)
+      if (r?.harga) setD(p => ({ ...p, harga: { ...p.harga, us: { ...(p.harga.us || {}), ...r.harga } } }))
+    } else if (k === 'crypto') {
+      const r = await fetch(`/api/crypto?ids=${encodeURIComponent(sym)}`).then(x => x.json()).catch(() => null)
+      if (r?.harga) setD(p => ({ ...p, harga: { ...p.harga, crypto: { ...p.harga.crypto, ...r.harga } } }))
+    } else if (k === 'forex') {
+      const r = await fetch(`/api/forex?mata=${encodeURIComponent(sym)}`).then(x => x.json()).catch(() => null)
+      if (r?.harga) setD(p => ({ ...p, harga: { ...p.harga, forex: { ...p.harga.forex, ...r.harga } } }))
+    } else if (k === 'emas') {
+      const r = await fetch('/api/forex?emas=1').then(x => x.json()).catch(() => null)
+      if (r?.emas) setD(p => ({ ...p, harga: { ...p.harga, emas: r.emas } }))
+    }
   }, [])
 
   useEffect(() => { if (ok) refresh() }, [ok, refresh])
@@ -290,6 +350,9 @@ export default function Home() {
   const realisasiTotal = KELAS.reduce((a, k) => a + sum(k, 'realisasi'), 0)
   const hasil = pl + terimaTotal + realisasiTotal
 
+  const kasList = useMemo(() => ambilKas(d), [d])
+  const totalKasIdr = useMemo(() => hitungTotalKasIDR(kasList, d.harga.kurs), [kasList, d.harga.kurs])
+
   const hist = useMemo(() => totalHarian(d, rows, cache, d.harga.kurs), [d, rows, cache])
   const seriPenuh = useMemo(() => {
     if (hist.seri.length < 2) return []
@@ -311,7 +374,7 @@ export default function Home() {
   const pilih = (k: Kelas) => { setTab(k); setKelasAkhir(k); setSubTab('dimiliki'); setFokus(null) }
 
   const pengingat = useMemo(() => {
-    const out: { k: Kelas; id: string; nama: string; ket: string }[] = []
+    const out: { k: Kelas | 'watchlist'; id: string; nama: string; ket: string }[] = []
     KELAS.forEach(k => {
       const mapAset = new Map((d[k] as any[]).map(a => [a.id, a]))
       rows[k].forEach(r => {
@@ -326,6 +389,18 @@ export default function Home() {
           })
         }
       })
+    })
+    ambilWatchlist(d).forEach(w => {
+      const kini = hargaWatchlist(w, d)
+      if (targetWatchlistTercapai(w, kini)) {
+        const fmt = w.kelas === 'ussaham' ? `US$${w.targetHarga}` : rp(w.targetHarga)
+        out.push({
+          k: 'watchlist',
+          id: w.id,
+          nama: `🎯 ${w.nama}`,
+          ket: `Target harga ${fmt} tercapai`,
+        })
+      }
     })
     return out
   }, [d, rows, t, asetTerjual])
@@ -348,9 +423,79 @@ export default function Home() {
     return hide ? `${idr ? 'Rp' : mataAktif} ••••••` : idr ? rp(n) : new Intl.NumberFormat(t('id-ID'), { style: 'currency', currency: mataAktif }).format(n * faktor)
   }
 
+  const sinkronKasDariTransaksi = (
+    stateD: Data,
+    k: Kelas,
+    namaAset: string,
+    jenisTrx: 'beli' | 'jual',
+    nilaiTransaksi: number,
+    mataTrx: 'IDR' | 'USD',
+    tanggalTrx: string,
+  ): Data => {
+    if (!ambilAutoSyncKas(stateD) || !(nilaiTransaksi > 0)) return stateD
+    const daftarAkun = ambilKas(stateD)
+    if (!daftarAkun.length) return stateD
+    const akunCocok = daftarAkun.find(a => a.mata === mataTrx) || daftarAkun[0]
+    const jumlahKonversi =
+      akunCocok.mata === mataTrx
+        ? nilaiTransaksi
+        : mataTrx === 'USD'
+          ? nilaiTransaksi * (stateD.harga.kurs || 16000)
+          : nilaiTransaksi / (stateD.harga.kurs || 16000)
+
+    const saldoBaru =
+      jenisTrx === 'beli'
+        ? Math.max(0, akunCocok.saldo - jumlahKonversi)
+        : akunCocok.saldo + jumlahKonversi
+
+    const kasBerikut = daftarAkun.map(a =>
+      a.id === akunCocok.id ? { ...a, saldo: saldoBaru } : a,
+    )
+    const mutasiBaru: MutasiKas = {
+      id: Math.random().toString(36).slice(2) + Date.now().toString(36),
+      akunId: akunCocok.id,
+      akunNama: akunCocok.nama,
+      tanggal: tanggalTrx || hariIni(),
+      jenis: jenisTrx === 'beli' ? 'keluar' : 'masuk',
+      jumlah: jumlahKonversi,
+      mata: akunCocok.mata,
+      keterangan: `${jenisTrx === 'beli' ? 'Beli' : 'Jual'} ${namaAset} (${t(NAMA[k])})`,
+    }
+
+    return {
+      ...stateD,
+      kas: kasBerikut,
+      mutasiKas: [mutasiBaru, ...ambilMutasiKas(stateD)].slice(0, 200),
+    } as DataEkstra
+  }
+
   const simpanAset = (o: any) => {
     const k = form!.k
-    setD(p => ({ ...p, [k]: (p[k] as any[]).some(a => a.id === o.id) ? (p[k] as any[]).map(a => (a.id === o.id ? o : a)) : [...(p[k] as any[]), o] }))
+    const sudahAda = (d[k] as any[]).some(a => a.id === o.id)
+    setD(p => {
+      let berikut: Data = {
+        ...p,
+        [k]: sudahAda ? (p[k] as any[]).map(a => (a.id === o.id ? o : a)) : [...(p[k] as any[]), o],
+      }
+      if (!sudahAda && punyaTrx(k)) {
+        const trxList = daftarTrx(k, o)
+        const awal = trxList[0]
+        if (awal) {
+          const mataTrx: 'IDR' | 'USD' = k === 'ussaham' || (k === 'crypto' && o.mata === 'USD') ? 'USD' : 'IDR'
+          const labelAset = String(o.kode || o.simbol || o.nama || o.mata || o.jenis || t(NAMA[k]))
+          berikut = sinkronKasDariTransaksi(
+            berikut,
+            k,
+            labelAset,
+            awal.jenis || 'beli',
+            awal.jumlah * awal.harga,
+            mataTrx,
+            awal.tanggal,
+          )
+        }
+      }
+      return berikut
+    })
     if (asetTerjual(k, o)) setSubTab('terjual')
     else setSubTab('dimiliki')
     setForm(null)
@@ -361,16 +506,34 @@ export default function Home() {
     if (!formTrx) return
     const { k, aid, tid } = formTrx
     let jadiTerjual = false
-    setD(p => ({
-      ...p,
-      [k]: (p[k] as any[]).map(a => {
-        if (a.id !== aid) return a
-        const l = daftarTrx(k, a)
-        const hasilAset = terapkan(k, a, tid ? l.map(y => (y.id === tid ? x : y)) : [...l, x])
-        jadiTerjual = asetTerjual(k, hasilAset)
-        return hasilAset
-      }),
-    }))
+    setD(p => {
+      let namaAset = ''
+      let mataTrx: 'IDR' | 'USD' = 'IDR'
+      let berikut: Data = {
+        ...p,
+        [k]: (p[k] as any[]).map(a => {
+          if (a.id !== aid) return a
+          namaAset = String(a.kode || a.simbol || a.nama || a.mata || a.jenis || t(NAMA[k]))
+          if (k === 'ussaham' || (k === 'crypto' && a.mata === 'USD')) mataTrx = 'USD'
+          const l = daftarTrx(k, a)
+          const hasilAset = terapkan(k, a, tid ? l.map(y => (y.id === tid ? x : y)) : [...l, x])
+          jadiTerjual = asetTerjual(k, hasilAset)
+          return hasilAset
+        }),
+      }
+      if (!tid && namaAset) {
+        berikut = sinkronKasDariTransaksi(
+          berikut,
+          k,
+          namaAset,
+          x.jenis || 'beli',
+          x.jumlah * x.harga,
+          mataTrx,
+          x.tanggal,
+        )
+      }
+      return berikut
+    })
     setSubTab(jadiTerjual ? 'terjual' : 'dimiliki')
     setFokus(aid)
     setFormTrx(null)
@@ -622,7 +785,7 @@ export default function Home() {
         </p>
       )}
 
-      {(tab === 'ringkasan' || tab === 'rebalancing' || tab === 'analisis' || tab === 'perencanaan' || !!kelasTab) && mataTampil !== 'IDR' && (
+      {(tab === 'ringkasan' || tab === 'rebalancing' || tab === 'analisis' || tab === 'perencanaan' || tab === 'kas' || !!kelasTab) && mataTampil !== 'IDR' && (
         <p className={`animate-fade-in mt-3 text-xs ${kursAktif || !kursGagal ? 'text-slate-500' : 'text-amber-700 dark:text-amber-400'}`}>
           {kursAktif
             ? `${t('Nilai dikonversi dari rupiah dengan kurs')} 1 ${mataTampil} = ${rp(kursAktif)} (${t('kurs tengah')}).`
@@ -647,7 +810,17 @@ export default function Home() {
                         <button
                           key={`${p.k}-${p.id}`}
                           type="button"
-                          onClick={() => { setTab(p.k); setKelasAkhir(p.k); setSubTab('dimiliki'); setFokus(p.id) }}
+                          onClick={() => {
+                            if (p.k === 'watchlist') {
+                              setTab('watchlist')
+                              setFokus(null)
+                            } else {
+                              setTab(p.k)
+                              setKelasAkhir(p.k)
+                              setSubTab('dimiliki')
+                              setFokus(p.id)
+                            }
+                          }}
                           className="rounded-xl border border-amber-400/60 bg-white/90 px-3 py-1.5 text-left text-xs shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-white hover:shadow active:translate-y-0 dark:border-amber-700 dark:bg-slate-900/90"
                         >
                           <b>{p.nama}</b> · <span className="text-slate-600 dark:text-slate-400">{p.ket}</span>
@@ -658,10 +831,15 @@ export default function Home() {
                 )}
 
                 {/* Kartu Metrik Utama */}
-                <div className="grid gap-3 sm:grid-cols-3">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   <div className={`${card} hover:-translate-y-0.5 hover:shadow-md`}>
-                    <p className="text-xs font-medium text-slate-500">{t('Total nilai')}</p>
+                    <p className="text-xs font-medium text-slate-500">{t('Total nilai')} Investasi</p>
                     <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums">{M(total)}</p>
+                    {totalKasIdr > 0 && (
+                      <p className="mt-1 text-[11px] text-slate-500 tabular-nums">
+                        + Kas & RDN = <b className="text-slate-700 dark:text-slate-300">{M(total + totalKasIdr)}</b>
+                      </p>
+                    )}
                   </div>
                   <div className={`${card} hover:-translate-y-0.5 hover:shadow-md`}>
                     <p className="text-xs font-medium text-slate-500">{t('Total modal')}</p>
@@ -678,6 +856,20 @@ export default function Home() {
                       {realisasiTotal !== 0 && ` · ${t('terealisasi')} ${M(realisasiTotal)}`}
                     </p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setTab('kas')}
+                    className={`${card} text-left hover:-translate-y-0.5 hover:border-emerald-500/50 hover:shadow-md`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-medium text-slate-500">Saldo Kas & RDN</p>
+                      <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">Kelola →</span>
+                    </div>
+                    <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums">{M(totalKasIdr)}</p>
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      {kasList.length > 0 ? `${kasList.length} akun RDN / dompet aktif` : 'Klik untuk mencatat saldo RDN'}
+                    </p>
+                  </button>
                 </div>
 
                 {/* Grafik Pertumbuhan Nilai */}
@@ -791,6 +983,48 @@ export default function Home() {
                     {t(sb ? 'Data tersimpan di akunmu. Ekspor JSON tetap berguna sebagai cadangan.' : 'Data tersimpan hanya di browser ini. Ekspor secara berkala sebagai cadangan.')}
                   </p>
                 </div>
+              </main>
+            ) : tab === 'kas' ? (
+              <main>
+                <KasRdn
+                  d={d}
+                  kurs={d.harga.kurs}
+                  M={M}
+                  t={t}
+                  onSimpanKas={(kas: AkunKas[], mutasiKas: MutasiKas[], autoSyncKas: boolean) =>
+                    setD(p => ({ ...(p as DataEkstra), kas, mutasiKas, autoSyncKas }))
+                  }
+                />
+              </main>
+            ) : tab === 'watchlist' ? (
+              <main>
+                <Watchlist
+                  d={d}
+                  t={t}
+                  onSimpanWatchlist={(watchlist: ItemWatchlist[]) =>
+                    setD(p => ({ ...(p as DataEkstra), watchlist }))
+                  }
+                  onCekHarga={cekHargaWatchlistItem}
+                  onTambahKePorto={(k: Kelas) => {
+                    pilih(k)
+                    setForm({ k })
+                  }}
+                />
+              </main>
+            ) : tab === 'pendapatan' ? (
+              <main>
+                <PendapatanPeringkat
+                  d={d}
+                  rows={rows}
+                  M={M}
+                  t={t}
+                  onBukaAset={(k: Kelas, id: string) => {
+                    setTab(k)
+                    setKelasAkhir(k)
+                    setSubTab('dimiliki')
+                    setFokus(id)
+                  }}
+                />
               </main>
             ) : tab === 'charts' ? (
               <main><Charts t={t} punya={punyaChart} /></main>
@@ -922,6 +1156,7 @@ export default function Home() {
                       M={M}
                       t={t}
                       kurs={d.harga.kurs}
+                      saldoKasIdr={totalKasIdr}
                       onClose={() => setFokus(null)}
                       onTambahTrx={() => setFormTrx({ k: tab, aid: fAset.id })}
                       onImporTrx={() => setImporModal({ k: tab, aid: fAset.id })}
