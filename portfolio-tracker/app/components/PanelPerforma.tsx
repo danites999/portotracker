@@ -29,6 +29,12 @@ type Props = {
   t: (s: string) => string
 }
 
+type TitikGrafik = {
+  t: string
+  porto: number
+  [key: string]: string | number
+}
+
 const PERIODES: Periode[] = ['1B', '3B', '6B', 'YTD', '1T', 'Semua']
 const WARNA_BENCH = ['#3b82f6', '#f59e0b', '#ec4899']
 
@@ -87,8 +93,8 @@ export default function PanelPerforma({ data, seri, t }: Props) {
       benchSeries[id] = new Map(selaras.map(p => [p.t, p.v]))
     }
 
-    const gabung = kurva.map(p => {
-      const row: Record<string, string | number> = {
+    const gabung: TitikGrafik[] = kurva.map(p => {
+      const row: TitikGrafik = {
         t: p.t,
         porto: Number(p.v.toFixed(2)),
       }
@@ -197,9 +203,11 @@ export default function PanelPerforma({ data, seri, t }: Props) {
               />
               <ReferenceLine y={0} stroke="#475569" strokeDasharray="3 3" />
               <Tooltip
-                formatter={(v: number, name: string) => {
-                  const label = name === 'porto' ? 'Portfolio (TWR)' : BENCH.find(b => b.id === name)?.nama || name
-                  return [`${v >= 0 ? '+' : ''}${v.toFixed(2)}%`, label]
+                formatter={(v, name) => {
+                  const num = Number(v ?? 0)
+                  const key = String(name ?? '')
+                  const label = key === 'porto' ? 'Portfolio (TWR)' : BENCH.find(b => b.id === key)?.nama || key
+                  return [`${num >= 0 ? '+' : ''}${num.toFixed(2)}%`, label]
                 }}
                 contentStyle={{ backgroundColor: '#0f172a', borderColor: '#1e293b', borderRadius: '12px' }}
               />
