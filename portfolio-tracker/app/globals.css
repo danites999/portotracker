@@ -87,6 +87,28 @@
   }
 }
 
+@keyframes modal-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.92) translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @keyframes fade-in {
   from {
     opacity: 0;
@@ -109,6 +131,14 @@
   transform-origin: top right;
 }
 
+.animate-modal-pop {
+  animation: modal-pop 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-sheet-up {
+  animation: sheet-up 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 .animate-fade-in {
   animation: fade-in 0.22s ease-out both;
 }
@@ -117,6 +147,8 @@
   .animate-view-enter,
   .animate-expand-card,
   .animate-pop-in,
+  .animate-modal-pop,
+  .animate-sheet-up,
   .animate-fade-in {
     animation: none;
   }
