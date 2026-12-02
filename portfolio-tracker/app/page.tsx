@@ -349,6 +349,8 @@ export default function Home() {
   const terimaTotal = KELAS.reduce((a, k) => a + sum(k, 'terima'), 0)
   const realisasiTotal = KELAS.reduce((a, k) => a + sum(k, 'realisasi'), 0)
   const hasil = pl + terimaTotal + realisasiTotal
+  // Stiker muncul bila Total hasil >= +10% (angka yang sama dengan persen di kartu Total hasil)
+  const stikerNaik = modal > 0 && Math.round((hasil / modal) * 10000) / 100 >= 10
 
   const kasList = useMemo(() => ambilKas(d), [d])
   const totalKasIdr = useMemo(() => hitungTotalKasIDR(kasList, d.harga.kurs), [kasList, d.harga.kurs])
@@ -1203,7 +1205,6 @@ export default function Home() {
             t={t}
             aktif={tab}
             onPilih={(id: FiturId) => { setFokus(null); setTab(id) }}
-            onPengaturan={() => setSetelanBuka(true)}
             buka={rail}
             onBuka={bukaRail}
             mobileBuka={mobileFitur}
@@ -1322,6 +1323,16 @@ export default function Home() {
           <span>{t('Fitur & alat')}</span>
         </button>
       </nav>
+
+      {ok && tab === 'ringkasan' && stikerNaik && (
+        <img
+          src="/cat-sticker.gif"
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className="no-print pointer-events-none fixed right-3 z-10 h-20 w-20 select-none object-contain bottom-[calc(3.5rem+env(safe-area-inset-bottom)+0.5rem)] md:bottom-4 md:right-5 md:h-28 md:w-28"
+        />
+      )}
 
       {imporModal && (
         <ModalImporTrx
