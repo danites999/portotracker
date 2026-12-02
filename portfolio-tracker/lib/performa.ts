@@ -1,54 +1,138 @@
-// Performa portofolio vs benchmark pada rentang waktu yang sama.
-// Return portofolio dihitung time-weighted: tambahan dana (pembelian baru) tidak dianggap untung, dan dividen/kupon/sewa
-// yang dicatat bisa ikut dihitung. Benchmark dihitung dari perubahan harganya.
-import { Mentah, Titik, isiHari, harian, selisihHari } from './seri'
+// Kalkulasi Time-Weighted Return (TWR), CAGR, Max Drawdown, dan perbandingan benchmark.
+import { Data, Kelas, hariIni } from './types'
+import { Titik, TitikTotal, selisihHari } from './seri'
+import { daftarTerima, mataTerima } from './penerimaan'
 
-export type Pt = { t: string; v: number; m: number } // v = nilai total, m = modal total (kumulatif)
-export type Rentang = '1M' | '6M' | 'YTD' | '1Y' | 'ALL'
-export const RENTANG: Rentang[] = ['1M', '6M', 'YTD', '1Y', 'ALL']
+export type Periode = '1B' | '3B' | '6B' | 'YTD' | '1T' | 'Semua'
 
-const geser = (iso: string, hari: number) => new Date(Date.parse(iso + 'T00:00:00Z') + hari * 864e5).toISOString().slice(0, 10)
-export function tanggalMulai(r: Rentang, today: string, awal: string): string {
-  if (r === '1M') return geser(today, -30)
-  if (r === '6M') return geser(today, -182)
-  if (r === '1Y') return geser(today, -365)
-  if (r === 'YTD') return `${Number(today.slice(0, 4)) - 1}-12-31` // penutupan tahun lalu
-  return awal
+export type BenchDef = {
+  id: string
+  nama: string
+  kelas: Kelas
+  simbol: string
 }
 
-// Faktor pertumbuhan harian (1 = awal rentang). Titik awal = hari terakhir yang <= tanggal mulai; kalau data portofolio baru
-// ada setelah tanggal mulai, rentang otomatis dimulai dari data pertama (mulaiEfektif).
-export function hitungPerforma(seri: Pt[], income: Record<string, number>, denganPenerimaan: boolean, mulai: string): { mulaiEfektif: string; pts: { t: string; g: number }[] } {
-  if (seri.length < 2) return { mulaiEfektif: seri[0]?.t || mulai, pts: [] }
-  const G: number[] = [1]
-  for (let i = 1; i < seri.length; i++) {
-    const a = seri[i - 1], b = seri[i], arus = b.m - a.m, inc = denganPenerimaan ? income[b.t] || 0 : 0
-    const r = a.v > 0 ? (b.v - arus + inc) / a.v - 1 : 0
-    G.push(G[i - 1] * (1 + r))
+export const BENCH: BenchDef[] = [
+  { id: 'ihsg', nama: 'IHSG', kelas: 'ussaham', simbol: '^JKSE' },
+  { id: 'lq45', nama: 'LQ45', kelas: 'ussaham', simbol: '^JKLQ45' },
+  { id: 'sp500', nama: 'S&P 500', kelas: 'ussaham', simbol: '^GSPC' },
+  { id: 'nasdaq', nama: 'Nasdaq', kelas: 'ussaham', simbol: '^IXIC' },
+  { id: 'emas', nama: 'Emas Dunia', kelas: 'emas', simbol: '' },
+]
+
+// Peta total penerimaan (dividen, kupon, sewa, staking) per tanggal dalam IDR.
+export function penerimaanHarian(d: Data): Record<string, number> {
+  const out: Record<string, number> = {}
+  const kurs = d.harga.kurs || 1
+  const kelasList: Kelas[] = ['saham', 'ussaham', 'reksa', 'crypto', 'properti']
+  for (const k of kelasList) {
+    for (const a of d[k] || []) {
+      const mul = mataTerima(k, a) === 'USD' ? kurs : 1
+      for (const tr of daftarTerima(a)) {
+        if (!tr.tanggal) continue
+        out[tr.tanggal] = (out[tr.tanggal] || 0) + tr.jumlah * mul
+      }
+    }
   }
-  let i0 = 0
-  seri.forEach((p, i) => { if (p.t <= mulai) i0 = i })
-  return { mulaiEfektif: seri[i0].t, pts: seri.slice(i0).map((p, j) => ({ t: p.t, g: G[i0 + j] / G[i0] })) }
+  return out
 }
 
-// Harga benchmark per hari (hari libur diisi harga terakhir), dari mulaiEfektif sampai hari ini.
-export function seriBenchmark(m: Mentah, mulaiEfektif: string, today: string): Map<string, number> {
-  const s: Titik[] = isiHari(m, mulaiEfektif, today)
-  return new Map(s.map(p => [p.t, p.v]))
+// Memotong deret harian sesuai rentang periode yang dipilih pengguna (berbasis tanggal lokal).
+export function potongPeriode(seri: TitikTotal[], periode: Periode): TitikTotal[] {
+  if (seri.length <= 1 || periode === 'Semua') return seri
+  const today = hariIni()
+  const ref = new Date(today + 'T00:00:00Z')
+  if (periode === 'YTD') {
+    const awalTahun = `${today.slice(0, 4)}-01-01`
+    const f = seri.filter(p => p.t >= awalTahun)
+    return f.length >= 2 ? f : seri
+  }
+  const bulan = periode === '1B' ? 1 : periode === '3B' ? 3 : periode === '6B' ? 6 : 12
+  ref.setUTCMonth(ref.getUTCMonth() - bulan)
+  const batas = ref.toISOString().slice(0, 10)
+  const f = seri.filter(p => p.t >= batas)
+  return f.length >= 2 ? f : seri
 }
 
-// Gabungkan jadi baris grafik (persen perubahan sejak awal rentang) + return akhir tiap seri.
-export function gabungPerforma(port: { pts: { t: string; g: number }[] }, benchmarks: { id: string; peta: Map<string, number> }[]) {
-  const t0 = port.pts[0]?.t
-  const awal: Record<string, number | undefined> = {}
-  benchmarks.forEach(b => { awal[b.id] = b.peta.get(t0) ?? b.peta.values().next().value })
-  const data = port.pts.map(p => {
-    const row: Record<string, any> = { t: p.t, p: (p.g - 1) * 100 }
-    benchmarks.forEach(b => { const v = b.peta.get(p.t), v0 = awal[b.id]; if (v != null && v0) row[b.id] = (v / v0 - 1) * 100 })
-    return row
-  })
-  const akhir: Record<string, number | undefined> = { p: data.length ? data[data.length - 1].p : undefined }
-  benchmarks.forEach(b => { for (let i = data.length - 1; i >= 0; i--) if (data[i][b.id] != null) { akhir[b.id] = data[i][b.id]; break } })
-  return { data, akhir }
+// Kurva imbal hasil kumulatif (%) memakai Time-Weighted Return (TWR).
+// Arus kas eksternal (b.arus) dihitung di awal hari (a.v + b.arus) agar pembelian/penjualan baru
+// tidak mendistorsi persentase imbal hasil modal lama.
+export function kurvaTwr(seri: TitikTotal[], terima: Record<string, number> = {}): Titik[] {
+  if (!seri.length) return []
+  let k = 1
+  const out: Titik[] = [{ t: seri[0].t, v: 0 }]
+
+  for (let i = 1; i < seri.length; i++) {
+    const a = seri[i - 1]
+    const b = seri[i]
+    const arus = typeof b.arus === 'number' ? b.arus : b.m - a.m
+    const inc = terima[b.t] || 0
+    const modalEfektif = a.v + arus
+
+    let r = 0
+    if (modalEfektif > 1e-6) {
+      r = (b.v + inc) / modalEfektif - 1
+      // Batasi lonjakan ekstrem akibat anomali data sumber
+      if (!isFinite(r) || r <= -1) r = 0
+    }
+    k *= 1 + r
+    out.push({ t: b.t, v: (k - 1) * 100 })
+  }
+  return out
 }
-export { harian, selisihHari }
+
+export type RingkasanPerforma = {
+  totalPct: number
+  cagr: number | null
+  maxDd: number
+  hari: number
+  awal: string
+  akhir: string
+}
+
+export function ringkasPerforma(kurva: Titik[]): RingkasanPerforma | null {
+  if (kurva.length < 2) return null
+  const awal = kurva[0].t
+  const akhir = kurva[kurva.length - 1].t
+  const totalPct = kurva[kurva.length - 1].v
+  const hari = Math.max(1, selisihHari(awal, akhir))
+
+  const faktor = 1 + totalPct / 100
+  const cagr = hari >= 30 && faktor > 0 ? (Math.pow(faktor, 365 / hari) - 1) * 100 : null
+
+  let puncak = 1
+  let maxDd = 0
+  for (const p of kurva) {
+    const idx = 1 + p.v / 100
+    if (idx > puncak) puncak = idx
+    const dd = puncak > 0 ? ((idx - puncak) / puncak) * 100 : 0
+    if (dd < maxDd) maxDd = dd
+  }
+
+  return { totalPct, cagr, maxDd, hari, awal, akhir }
+}
+
+// Menyelaraskan deret harga benchmark ke rentang tanggal kurva portofolio (mulai dari 0%).
+export function selaraskanBench(kurva: Titik[], bench: Titik[]): Titik[] {
+  if (kurva.length < 2 || bench.length < 2) return []
+  const urut = [...bench].sort((a, b) => (a.t < b.t ? -1 : 1))
+  let idx = 0
+  let cur: number | undefined
+  let basis: number | undefined
+  const out: Titik[] = []
+
+  for (const p of kurva) {
+    while (idx < urut.length && urut[idx].t <= p.t) {
+      cur = urut[idx].v
+      idx++
+    }
+    if (cur == null && urut[0] && selisihHari(p.t, urut[0].t) <= 7) {
+      cur = urut[0].v
+    }
+    if (cur != null && cur > 0) {
+      if (basis == null) basis = cur
+      out.push({ t: p.t, v: ((cur - basis) / basis) * 100 })
+    }
+  }
+  return out
+}
