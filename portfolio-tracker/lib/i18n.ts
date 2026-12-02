@@ -1,4 +1,5 @@
 export type Bahasa = 'id' | 'en'
+export type Lang = Bahasa
 
 export const en: Record<string, string> = {
   // Lokal & satuan umum
@@ -226,4 +227,11 @@ export const en: Record<string, string> = {
 
 export function buatT(lang: Bahasa) {
   return (s: string): string => (lang === 'en' ? en[s] || s : s)
+}
+
+export function tr(lang: Lang): (s: string) => string
+export function tr(lang: Lang, s: string): string
+export function tr(lang: Lang, s?: string) {
+  if (typeof s === 'string') return lang === 'en' ? en[s] || s : s
+  return (str: string): string => (lang === 'en' ? en[str] || str : str)
 }
