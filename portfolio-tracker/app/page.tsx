@@ -478,7 +478,7 @@ export default function Home() {
   if (sb && !user) return <Masuk t={t} lang={lang} setLang={pilihBahasa} daftarAwal={daftarAwal} onKembali={() => setLayar('awal')} />
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-28 md:pb-16">
+    <div className="mx-auto max-w-7xl px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-14">
       {/* Header Minimalis */}
       <header ref={headerRef} className="no-print sticky top-0 z-20 -mx-4 border-b border-slate-200/80 bg-stone-50/90 px-4 py-3 backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-950/90">
         <div className="flex items-center justify-between gap-3">
@@ -924,7 +924,7 @@ export default function Home() {
       </div>
 
       {/* Navigasi Bawah Khusus Mobile / PWA */}
-      <nav className="no-print fixed inset-x-0 bottom-0 z-20 flex h-14 items-center justify-around border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-950/95 md:hidden">
+      <nav className="no-print fixed inset-x-0 bottom-0 z-20 flex min-h-[calc(3.5rem+env(safe-area-inset-bottom))] items-stretch justify-around border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-950/95 md:hidden">
         <button
           type="button"
           onClick={() => { setTab('ringkasan'); setFokus(null); setMobileFitur(false) }}
