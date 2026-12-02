@@ -1,115 +1,263 @@
-'use client'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, Legend, ReferenceLine } from 'recharts'
-import { Mentah, hariIni, ringkas } from '@/lib/seri'
-import { Pt, Rentang, RENTANG, tanggalMulai, hitungPerforma, seriBenchmark, gabungPerforma } from '@/lib/performa'
+// Kalkulasi Time-Weighted Return (TWR), CAGR, Max Drawdown, dan perbandingan benchmark.
+import { Data, Kelas, hariIni } from './types'
+import { Mentah, Titik, TitikTotal, isiHari, selisihHari } from './seri'
+import { daftarTerima, mataTerima } from './penerimaan'
 
-type Bench = { id: string; n: string; k: 'indeks' | 'emas' | 'crypto' | 'forex' | 'saham' | 'ussaham'; s: string }
-const card = 'rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900'
-const PRESET: Bench[] = [
-  { id: 'ihsg', n: 'IHSG', k: 'indeks', s: 'JKSE' }, { id: 'spx', n: 'S&P 500', k: 'indeks', s: 'GSPC' }, { id: 'ndx', n: 'Nasdaq', k: 'indeks', s: 'IXIC' },
-  { id: 'dji', n: 'Dow Jones', k: 'indeks', s: 'DJI' }, { id: 'n225', n: 'Nikkei 225', k: 'indeks', s: 'N225' }, { id: 'hsi', n: 'Hang Seng', k: 'indeks', s: 'HSI' },
-  { id: 'emas', n: 'Emas', k: 'emas', s: '' }, { id: 'btc', n: 'Bitcoin', k: 'crypto', s: 'bitcoin' }, { id: 'usd', n: 'USD/IDR', k: 'forex', s: 'USD' },
+export type Periode = '1B' | '3B' | '6B' | 'YTD' | '1T' | 'Semua'
+export type Rentang = '1M' | '6M' | 'YTD' | '1Y' | 'ALL'
+
+export const RENTANG: Rentang[] = ['1M', '6M', 'YTD', '1Y', 'ALL']
+
+export type Pt = {
+  t: string
+  v: number
+  m: number
+  arus?: number
+  realisasi?: number
+}
+
+export type BenchDef = {
+  id: string
+  nama: string
+  kelas: Kelas
+  simbol: string
+}
+
+export const BENCH: BenchDef[] = [
+  { id: 'ihsg', nama: 'IHSG', kelas: 'ussaham', simbol: '^JKSE' },
+  { id: 'lq45', nama: 'LQ45', kelas: 'ussaham', simbol: '^JKLQ45' },
+  { id: 'sp500', nama: 'S&P 500', kelas: 'ussaham', simbol: '^GSPC' },
+  { id: 'nasdaq', nama: 'Nasdaq', kelas: 'ussaham', simbol: '^IXIC' },
+  { id: 'emas', nama: 'Emas Dunia', kelas: 'emas', simbol: '' },
 ]
-const WARNA = ['#2563eb', '#d97706', '#7c3aed'] // warna garis pembanding (portofolio selalu hijau)
-const NAMA_R: Record<Rentang, string> = { '1M': '1M', '6M': '6M', YTD: 'YTD', '1Y': '1Y', ALL: 'ALL' }
-type Entri = { m: Mentah; potong: boolean } | 'gagal'
 
-export function Performa({ t, seri, income, memuat }: { t: (s: string) => string; seri: Pt[]; income: Record<string, number>; memuat: boolean }) {
-  const loc = t('id-ID'), today = hariIni()
-  const [r, setR] = useState<Rentang>('1Y'), [pilih, setPilih] = useState<Bench[]>([PRESET[0], PRESET[1]]), [dgn, setDgn] = useState(true)
-  const [cache, setCache] = useState<Record<string, Entri>>({})
-  const sedang = useRef(new Set<string>())
-  const [jenisKu, setJenisKu] = useState<'saham' | 'ussaham'>('saham'), [kodeKu, setKodeKu] = useState(''), [errKu, setErrKu] = useState('')
+// Peta total penerimaan (dividen, kupon, sewa, staking) per tanggal dalam IDR.
+export function penerimaanHarian(d: Data): Record<string, number> {
+  const out: Record<string, number> = {}
+  const kurs = d.harga.kurs || 1
+  const kelasList: Kelas[] = ['saham', 'ussaham', 'reksa', 'crypto', 'properti']
+  for (const k of kelasList) {
+    for (const a of d[k] || []) {
+      const mul = mataTerima(k, a) === 'USD' ? kurs : 1
+      for (const tr of daftarTerima(a)) {
+        if (!tr.tanggal) continue
+        out[tr.tanggal] = (out[tr.tanggal] || 0) + tr.jumlah * mul
+      }
+    }
+  }
+  return out
+}
 
-  const awal = seri[0]?.t || today
-  const mulai = useMemo(() => tanggalMulai(r, today, awal), [r, today, awal])
-  const port = useMemo(() => hitungPerforma(seri, income, dgn, mulai), [seri, income, dgn, mulai])
-  const kunci = (b: Bench) => `${b.k}|${b.s}|${port.mulaiEfektif}`
+// Menghitung tanggal mulai berdasarkan rentang waktu (mendukung 2 atau 3 argumen).
+export function tanggalMulai(r: Rentang | Periode, todayOrAwal?: string, awalArg?: string): string {
+  const today = awalArg !== undefined && todayOrAwal ? todayOrAwal : hariIni()
+  const awal = awalArg !== undefined ? awalArg : todayOrAwal
+  if (r === 'ALL' || r === 'Semua') return awal || today
+  if (r === 'YTD') {
+    const ytd = `${today.slice(0, 4)}-01-01`
+    return awal && ytd < awal ? awal : ytd
+  }
+  const ref = new Date(today + 'T00:00:00Z')
+  const bulan =
+    r === '1M' || r === '1B'
+      ? 1
+      : r === '3B'
+        ? 3
+        : r === '6M' || r === '6B'
+          ? 6
+          : 12
+  ref.setUTCMonth(ref.getUTCMonth() - bulan)
+  const batas = ref.toISOString().slice(0, 10)
+  return awal && batas < awal ? awal : batas
+}
 
-  useEffect(() => { // ambil harga benchmark sekali per (benchmark, tanggal mulai)
-    if (!port.pts.length) return
-    pilih.forEach(b => {
-      const key = kunci(b)
-      if (cache[key] || sedang.current.has(key)) return
-      sedang.current.add(key)
-      fetch(`/api/riwayat?k=${b.k}&s=${encodeURIComponent(b.s)}&dari=${port.mulaiEfektif}`).then(x => x.json())
-        .then(x => setCache(p => ({ ...p, [key]: Array.isArray(x.seri) && x.seri.length ? { m: x.seri, potong: !!x.terpotong } : 'gagal' })))
-        .catch(() => setCache(p => ({ ...p, [key]: 'gagal' })))
-        .finally(() => sedang.current.delete(key))
-    })
-  }, [pilih, port.mulaiEfektif, port.pts.length, cache])
+// Memotong deret harian sesuai rentang periode yang dipilih pengguna.
+export function potongPeriode(seri: TitikTotal[], periode: Periode): TitikTotal[] {
+  if (seri.length <= 1 || periode === 'Semua') return seri
+  const batas = tanggalMulai(periode, seri[0].t)
+  const f = seri.filter(p => p.t >= batas)
+  return f.length >= 2 ? f : seri
+}
 
-  const bench = pilih.map((b, i) => { const e = cache[kunci(b)]; return { ...b, warna: WARNA[i % WARNA.length], status: !e ? 'muat' : e === 'gagal' ? 'gagal' : 'ok', peta: e && e !== 'gagal' ? seriBenchmark(e.m, port.mulaiEfektif, today) : new Map<string, number>(), potong: !!(e && e !== 'gagal' && e.potong) } })
-  const gab = useMemo(() => gabungPerforma(port, bench.filter(b => b.status === 'ok').map(b => ({ id: b.id, peta: b.peta }))), [port, JSON.stringify(bench.map(b => [b.id, b.status, b.peta.size]))])
-  const data = ringkas(gab.data as (Record<string, any> & { t: string })[], 400)
+// Kurva imbal hasil kumulatif (%) memakai Time-Weighted Return (TWR).
+export function kurvaTwr(seri: Pt[], terima: Record<string, number> = {}): Titik[] {
+  if (!seri.length) return []
+  let k = 1
+  const out: Titik[] = [{ t: seri[0].t, v: 0 }]
 
-  const toggle = (b: Bench) => setPilih(p => (p.some(x => x.id === b.id) ? p.filter(x => x.id !== b.id) : p.length >= 3 ? p : [...p, b]))
-  const tambahKu = () => {
-    const x = kodeKu.trim().toUpperCase(), ok = jenisKu === 'saham' ? /^[A-Z0-9]{2,6}$/.test(x) : /^[A-Z0-9.-]{1,10}$/.test(x)
-    if (!ok) return setErrKu(t('Kode tidak valid'))
-    if (pilih.length >= 3) return setErrKu(t('Maksimal 3 pembanding. Lepas salah satu dulu.'))
-    const b: Bench = { id: `${jenisKu}-${x}`, n: x, k: jenisKu, s: x }
-    if (!pilih.some(y => y.id === b.id)) setPilih(p => [...p, b])
-    setKodeKu(''); setErrKu('')
+  for (let i = 1; i < seri.length; i++) {
+    const a = seri[i - 1]
+    const b = seri[i]
+    const arus = typeof b.arus === 'number' ? b.arus : b.m - a.m
+    const inc = terima[b.t] || 0
+    const modalEfektif = a.v + arus
+
+    let r = 0
+    if (modalEfektif > 1e-6) {
+      r = (b.v + inc) / modalEfektif - 1
+      if (!isFinite(r) || r <= -1) r = 0
+    }
+    k *= 1 + r
+    out.push({ t: b.t, v: (k - 1) * 100 })
+  }
+  return out
+}
+
+export type RingkasanPerforma = {
+  totalPct: number
+  cagr: number | null
+  maxDd: number
+  hari: number
+  awal: string
+  akhir: string
+}
+
+export function ringkasPerforma(kurva: Titik[]): RingkasanPerforma | null {
+  if (kurva.length < 2) return null
+  const awal = kurva[0].t
+  const akhir = kurva[kurva.length - 1].t
+  const totalPct = kurva[kurva.length - 1].v
+  const hari = Math.max(1, selisihHari(awal, akhir))
+
+  const faktor = 1 + totalPct / 100
+  const cagr = hari >= 30 && faktor > 0 ? (Math.pow(faktor, 365 / hari) - 1) * 100 : null
+
+  let puncak = 1
+  let maxDd = 0
+  for (const p of kurva) {
+    const idx = 1 + p.v / 100
+    if (idx > puncak) puncak = idx
+    const dd = puncak > 0 ? ((idx - puncak) / puncak) * 100 : 0
+    if (dd < maxDd) maxDd = dd
   }
 
-  const pct = (n: number | undefined) => (n == null ? '-' : `${n > 0 ? '+' : ''}${n.toLocaleString(loc, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`)
-  const warnaPct = (n: number | undefined) => (n == null ? '' : n >= 0 ? 'text-emerald-600' : 'text-red-600')
-  const tgl = (x: string) => new Date(x + 'T00:00:00Z').toLocaleDateString(loc, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
-  const tick = (x: string) => new Date(x + 'T00:00:00Z').toLocaleDateString(loc, data.length > 200 ? { month: 'short', year: '2-digit', timeZone: 'UTC' } : { day: 'numeric', month: 'short', timeZone: 'UTC' })
-  const seg = (aktif: boolean) => `whitespace-nowrap rounded-lg px-3 py-1.5 text-sm ${aktif ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900' : 'border border-slate-300 text-slate-600 dark:border-slate-700 dark:text-slate-400'}`
-  const chip = (b: Bench) => { const aktif = pilih.some(x => x.id === b.id); return <button key={b.id} onClick={() => toggle(b)} aria-pressed={aktif} className={`whitespace-nowrap rounded-full px-3 py-1 text-xs ${aktif ? 'bg-emerald-700 text-white' : 'border border-slate-300 text-slate-600 dark:border-slate-700 dark:text-slate-400'}`}>{b.n}</button> }
-  const ada = port.pts.length > 1, kurangData = ada && mulai < port.mulaiEfektif && r !== 'ALL'
-  const rp = gab.akhir.p
+  return { totalPct, cagr, maxDd, hari, awal, akhir }
+}
 
-  return (
-    <div className="space-y-3">
-      <div className={`${card} space-y-3`}>
-        <div><h2 className="text-lg font-semibold">{t('Performa vs Benchmark')}</h2><p className="text-sm text-slate-500">{t('Bandingkan return portofoliomu dengan acuan pasar pada rentang waktu yang sama.')}</p></div>
-        <div className="flex flex-wrap gap-1.5">{RENTANG.map(x => <button key={x} className={seg(r === x)} onClick={() => setR(x)}>{NAMA_R[x]}</button>)}</div>
-        <div><p className="mb-1 text-xs text-slate-500">{t('Pembanding (maks. 3)')}</p><div className="flex flex-wrap gap-1.5">{PRESET.map(chip)}{pilih.filter(b => !PRESET.some(p => p.id === b.id)).map(chip)}</div></div>
-        <div className="flex flex-wrap items-center gap-2">
-          <select className="!w-auto" aria-label={t('Jenis')} value={jenisKu} onChange={e => setJenisKu(e.target.value as 'saham' | 'ussaham')}><option value="saham">{t('Saham')}</option><option value="ussaham">{t('Saham AS & ETF')}</option></select>
-          <input className="!w-40" placeholder={jenisKu === 'saham' ? 'BBCA' : 'AAPL, VOO'} value={kodeKu} onChange={e => setKodeKu(e.target.value)} onKeyDown={e => e.key === 'Enter' && tambahKu()} />
-          <button className="btn" onClick={tambahKu}>{t('Tambah pembanding')}</button>
-          {errKu && <span className="text-sm text-red-600">{errKu}</span>}
-        </div>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="!w-auto" checked={dgn} onChange={e => setDgn(e.target.checked)} />{t('Termasuk dividen, kupon, dan sewa yang kucatat')}</label>
-      </div>
+// Kompatibilitas untuk komponen app/Performa.tsx
+export function hitungPerforma(
+  seri: Pt[],
+  terima: Record<string, number> = {},
+  dgnIncome = true,
+  mulai?: string,
+) {
+  const terpotong = mulai && seri.length > 1 ? seri.filter(p => p.t >= mulai) : seri
+  const aktif = terpotong.length >= 2 ? terpotong : seri
+  const petaTerima = dgnIncome ? terima : {}
 
-      <div className={card}>
-        {!ada ? <p className="py-10 text-center text-sm text-slate-500">{memuat ? t('Memuat riwayat harga…') : t('Belum cukup data portofolio. Tambahkan aset dengan tanggal beli sebelum hari ini.')}</p> : <>
-          <p className="mb-3 text-sm text-slate-500">{tgl(port.mulaiEfektif)} - {tgl(today)}{memuat && ` · ${t('Memuat riwayat harga…')}`}</p>
-          {kurangData && <p className="mb-3 rounded-lg bg-amber-100 p-3 text-sm text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">{t('Data portofoliomu baru ada sejak')} {tgl(port.mulaiEfektif)}. {t('Perbandingan dihitung dari tanggal itu.')}</p>}
-          <div className="overflow-x-auto"><table className="w-full min-w-[420px] text-sm">
-            <thead className="text-left text-xs text-slate-500"><tr><th className="px-2 py-2 font-medium">{t('Nama')}</th><th className="px-2 py-2 text-right font-medium">{t('Return')}</th><th className="px-2 py-2 text-right font-medium">{t('Portofoliomu vs pembanding')}</th></tr></thead>
-            <tbody>
-              <tr className="border-t border-slate-200 dark:border-slate-800"><td className="px-2 py-2.5 font-medium"><i className="mr-2 inline-block h-2.5 w-2.5 rounded-full align-middle" style={{ background: '#059669' }} />{t('Portofoliomu')}</td><td className={`px-2 py-2.5 text-right text-base font-semibold tabular-nums ${warnaPct(rp)}`}>{pct(rp)}</td><td /></tr>
-              {bench.map(b => { const v = gab.akhir[b.id], sel = rp != null && v != null ? rp - v : undefined; return (
-                <tr key={b.id} className="border-t border-slate-200 dark:border-slate-800">
-                  <td className="px-2 py-2.5"><i className="mr-2 inline-block h-2.5 w-2.5 rounded-full align-middle" style={{ background: b.warna }} />{b.n}</td>
-                  <td className={`px-2 py-2.5 text-right tabular-nums ${b.status === 'ok' ? warnaPct(v) : 'text-slate-400'}`}>{b.status === 'muat' ? t('Memuat…') : b.status === 'gagal' ? t('Data gagal dimuat') : pct(v)}</td>
-                  <td className={`px-2 py-2.5 text-right tabular-nums ${warnaPct(sel)}`}>{sel == null ? '-' : `${sel >= 0 ? t('Unggul') : t('Tertinggal')} ${Math.abs(sel).toLocaleString(loc, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${t('poin')}`}</td>
-                </tr>) })}
-            </tbody>
-          </table></div>
-          <div className="mt-4 h-72"><ResponsiveContainer><LineChart data={data}>
-            <XAxis dataKey="t" tick={{ fontSize: 11 }} tickFormatter={tick} minTickGap={40} />
-            <YAxis orientation="right" width={56} tick={{ fontSize: 11 }} domain={['auto', 'auto']} tickFormatter={(v: number) => `${v.toLocaleString(loc, { maximumFractionDigits: 0 })}%`} />
-            <ReferenceLine y={0} stroke="#94a3b8" strokeDasharray="4 4" />
-            <Tooltip formatter={(v: number, name: string) => [pct(v), name]} labelFormatter={(x: string) => tgl(x)} />
-            <Legend verticalAlign="top" height={28} iconType="plainline" />
-            <Line name={t('Portofoliomu')} dataKey="p" type="monotone" stroke="#059669" strokeWidth={3} dot={false} />
-            {bench.filter(b => b.status === 'ok').map(b => <Line key={b.id} name={b.n} dataKey={b.id} type="monotone" stroke={b.warna} strokeWidth={1.75} dot={false} />)}
-          </LineChart></ResponsiveContainer></div>
-          <ul className="mt-3 space-y-1 text-xs text-slate-500">
-            <li>{t('Return portofolio dihitung time-weighted: menambah dana tidak dianggap sebagai untung. Dihitung dari tanggal beli tiap aset dengan harga historis; aset tanpa data harga dianggap datar.')}</li>
-            <li>{t('Indeks asing dalam mata uang aslinya (belum dikonversi ke rupiah). Saham AS di portofolio juga dihitung tanpa selisih kurs, jadi cocok dibandingkan dengan S&P 500 atau Nasdaq.')}</li>
-            {bench.some(b => b.potong) && <li>{t('Data harga crypto gratis hanya mencakup 365 hari terakhir.')}</li>}
-          </ul>
-        </>}
-      </div>
-    </div>
-  )
+  const kurva = kurvaTwr(aktif, petaTerima)
+  const stat = ringkasPerforma(kurva)
+  const awalPt = aktif[0]
+  const akhirPt = aktif[aktif.length - 1]
+  const mulaiEfektif = awalPt?.t || mulai || ''
+  const akhirEfektif = akhirPt?.t || ''
+
+  let totalIncome = 0
+  if (dgnIncome && mulaiEfektif) {
+    for (const [tgl, nom] of Object.entries(terima)) {
+      if (tgl > mulaiEfektif && (!akhirEfektif || tgl <= akhirEfektif)) {
+        totalIncome += nom
+      }
+    }
+  }
+
+  const selisihUnrealized = awalPt && akhirPt ? akhirPt.v - akhirPt.m - (awalPt.v - awalPt.m) : 0
+  const selisihRealisasi =
+    awalPt && akhirPt && typeof akhirPt.realisasi === 'number' && typeof awalPt.realisasi === 'number'
+      ? akhirPt.realisasi - awalPt.realisasi
+      : 0
+  const untung = selisihUnrealized + selisihRealisasi + totalIncome
+
+  return {
+    mulaiEfektif,
+    akhirEfektif,
+    pts: kurva,
+    kurva,
+    seri: kurva,
+    twr: stat?.totalPct ?? 0,
+    total: stat?.totalPct ?? 0,
+    totalPct: stat?.totalPct ?? 0,
+    cagr: stat?.cagr ?? null,
+    dd: stat?.maxDd ?? 0,
+    mdd: stat?.maxDd ?? 0,
+    maxDd: stat?.maxDd ?? 0,
+    untung,
+    laba: untung,
+    hari: stat?.hari ?? 0,
+    awal: stat?.awal ?? mulaiEfektif,
+    akhir: stat?.akhir ?? akhirEfektif,
+  }
+}
+
+// Menyelaraskan deret harga benchmark ke rentang tanggal kurva portofolio (mulai dari 0%).
+export function selaraskanBench(kurva: Titik[], bench: Titik[]): Titik[] {
+  if (kurva.length < 2 || bench.length < 2) return []
+  const urut = [...bench].sort((a, b) => (a.t < b.t ? -1 : 1))
+  let idx = 0
+  let cur: number | undefined
+  let basis: number | undefined
+  const out: Titik[] = []
+
+  for (const p of kurva) {
+    while (idx < urut.length && urut[idx].t <= p.t) {
+      cur = urut[idx].v
+      idx++
+    }
+    if (cur == null && urut[0] && selisihHari(p.t, urut[0].t) <= 7) {
+      cur = urut[0].v
+    }
+    if (cur != null && cur > 0) {
+      if (basis == null) basis = cur
+      out.push({ t: p.t, v: ((cur - basis) / basis) * 100 })
+    }
+  }
+  return out
+}
+
+export function seriBenchmark(m: Mentah, dariAtauKurva: string | Titik[], sampai = hariIni()): Titik[] {
+  if (Array.isArray(dariAtauKurva)) {
+    const awal = dariAtauKurva[0]?.t
+    const akhir = dariAtauKurva[dariAtauKurva.length - 1]?.t || sampai
+    if (!awal) return []
+    return selaraskanBench(dariAtauKurva, isiHari(m, awal, akhir))
+  }
+  const harianBench = isiHari(m, dariAtauKurva, sampai)
+  if (harianBench.length < 2) return []
+  const basis = harianBench[0].v
+  if (!basis || basis <= 0) return []
+  return harianBench.map(p => ({ t: p.t, v: ((p.v - basis) / basis) * 100 }))
+}
+
+export function gabungPerforma(
+  kurva: Titik[] | { pts?: Titik[]; kurva?: Titik[]; seri?: Titik[] },
+  bench: Record<string, Titik[]> | { id: string; seri?: Titik[]; pts?: Titik[] }[],
+): Record<string, string | number>[] {
+  const k = Array.isArray(kurva) ? kurva : kurva.pts || kurva.kurva || kurva.seri || []
+  const petaBench: Record<string, Map<string, number>> = {}
+
+  if (Array.isArray(bench)) {
+    for (const b of bench) {
+      const list = b.seri || b.pts || []
+      petaBench[b.id] = new Map(list.map(p => [p.t, p.v]))
+    }
+  } else {
+    for (const [id, list] of Object.entries(bench)) {
+      petaBench[id] = new Map(list.map(p => [p.t, p.v]))
+    }
+  }
+
+  return k.map(p => {
+    const val = Number(p.v.toFixed(2))
+    const row: Record<string, string | number> = {
+      t: p.t,
+      porto: val,
+      port: val,
+      v: val,
+    }
+    for (const [id, mp] of Object.entries(petaBench)) {
+      const v = mp.get(p.t)
+      if (v !== undefined) row[id] = Number(v.toFixed(2))
+    }
+    return row
+  })
 }
