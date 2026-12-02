@@ -1,54 +1,115 @@
-import { NextResponse } from 'next/server'
-// Harga historis harian per satuan (dalam IDR) dari tanggal beli sampai hari ini.
-// ?k=saham&s=BBCA&dari=2026-03-10 | k=crypto&s=bitcoin | k=forex&s=USD | k=emas
-// Sumber: Yahoo Finance (tidak resmi) dan CoinGecko. Bisa dibatasi sewaktu-waktu, jadi hasilnya dicache.
-const H = { 'User-Agent': 'Mozilla/5.0' }
-const tgl = (s: number) => new Date(s * 1000).toISOString().slice(0, 10)
-type M = [string, number][]
-const INDEKS: Record<string, string> = { JKSE: '^JKSE', GSPC: '^GSPC', IXIC: '^IXIC', N225: '^N225', DJI: '^DJI', HSI: '^HSI' } // IHSG, S&P 500, Nasdaq, Nikkei 225
+import { NextRequest, NextResponse } from 'next/server'
+import { fetchYahooChart } from '@/lib/yahoo'
 
-async function yahoo(sym: string, dari: number): Promise<M> {
-  const sampai = Math.floor(Date.now() / 1000) + 86400
-  const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=1d&period1=${dari}&period2=${sampai}`, { headers: H, next: { revalidate: 3600 } })
-  if (!r.ok) throw new Error('yahoo ' + r.status)
-  const res = (await r.json())?.chart?.result?.[0]
-  const ts: number[] = res?.timestamp || [], cl: (number | null)[] = res?.indicators?.quote?.[0]?.close || []
-  const out: M = []
-  ts.forEach((t, i) => { const c = cl[i]; if (typeof c === 'number' && isFinite(c)) out.push([tgl(t), c]) })
-  if (!out.length) throw new Error('kosong')
-  return out
-}
+type TitikMentah = [string, number]
 
-async function crypto(id: string, dari: number) {
-  const now = Math.floor(Date.now() / 1000), batas = now - 364 * 86400, from = Math.max(dari, batas)
-  const r = await fetch(`https://api.coingecko.com/api/v3/coins/${id}/market_chart/range?vs_currency=idr&from=${from}&to=${now}`, { next: { revalidate: 3600 } })
-  if (!r.ok) throw new Error('coingecko ' + r.status)
-  const p: [number, number][] = (await r.json())?.prices || []
+function ekstrakSeriYahoo(res: any): TitikMentah[] {
+  const ts: unknown[] = res?.timestamp || []
+  const closes: unknown[] = res?.indicators?.quote?.[0]?.close || []
   const peta = new Map<string, number>()
-  p.forEach(([t, v]) => { if (typeof v === 'number') peta.set(tgl(t / 1000), v) })
-  if (!peta.size) throw new Error('kosong')
-  return { seri: Array.from(peta.entries()) as M, terpotong: dari < batas }
+
+  for (let i = 0; i < ts.length; i++) {
+    const t = ts[i]
+    const c = closes[i]
+    if (typeof t !== 'number' || typeof c !== 'number' || !isFinite(c) || c <= 0) continue
+    const tgl = new Date(t * 1000).toISOString().slice(0, 10)
+    peta.set(tgl, c)
+  }
+
+  return Array.from(peta.entries()).sort((a, b) => (a[0] < b[0] ? -1 : 1))
 }
 
-export async function GET(req: Request) {
-  const sp = new URL(req.url).searchParams, k = sp.get('k') || '', s = (sp.get('s') || '').trim(), tanggal = sp.get('dari') || ''
-  const t0 = Date.parse(tanggal + 'T00:00:00Z')
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal) || !isFinite(t0) || t0 < Date.parse('2000-01-01') || t0 > Date.now()) return NextResponse.json({ seri: null, error: 'tanggal' }, { status: 400 })
-  const dari = Math.floor(t0 / 1000) - 5 * 86400 // mundur beberapa hari: jaga-jaga beli di akhir pekan/libur
-  const cache = { 'Cache-Control': 's-maxage=1800, stale-while-revalidate=3600' }
-  try {
-    if (k === 'saham' && /^[A-Za-z0-9]{2,6}$/.test(s)) return NextResponse.json({ seri: await yahoo(`${s.toUpperCase()}.JK`, dari) }, { headers: cache })
-    if (k === 'ussaham' && /^[A-Za-z0-9.-]{1,10}$/.test(s)) return NextResponse.json({ seri: await yahoo(s.toUpperCase().replace('.', '-'), dari) }, { headers: cache })
-    if (k === 'indeks' && INDEKS[s]) return NextResponse.json({ seri: await yahoo(INDEKS[s], dari) }, { headers: cache })
-    if (k === 'forex' && /^[A-Za-z]{3}$/.test(s)) return NextResponse.json({ seri: await yahoo(`${s.toUpperCase()}IDR=X`, dari) }, { headers: cache })
-    if (k === 'crypto' && /^[a-z0-9-]{1,60}$/.test(s)) { const c = await crypto(s, dari); return NextResponse.json(c, { headers: cache }) }
-    if (k === 'emas') {
-      // Emas dunia per gram dalam IDR = GC=F (USD/oz) x USDIDR / 31,1035
-      const [g, u] = await Promise.all([yahoo('GC=F', dari), yahoo('USDIDR=X', dari)])
-      const kurs = [...u].sort((a, b) => (a[0] < b[0] ? -1 : 1)); let i = 0, cur = kurs[0][1]
-      const seri: M = [...g].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([t, v]) => { while (i < kurs.length && kurs[i][0] <= t) { cur = kurs[i][1]; i++ } return [t, (v * cur) / 31.1035] as [string, number] })
-      return NextResponse.json({ seri }, { headers: cache })
+function periodParams(dari: string) {
+  const awalMs = Date.parse(dari + 'T00:00:00Z')
+  const period1 = isFinite(awalMs) ? Math.max(0, Math.floor(awalMs / 1000) - 86400 * 7) : Math.floor(Date.now() / 1000) - 86400 * 365
+  const period2 = Math.floor(Date.now() / 1000) + 86400
+  return `period1=${period1}&period2=${period2}&interval=1d`
+}
+
+export async function GET(req: NextRequest) {
+  const sp = req.nextUrl.searchParams
+  const kelas = (sp.get('kelas') || '').trim()
+  const simbol = (sp.get('simbol') || '').trim()
+  const dari = (sp.get('dari') || '').trim()
+
+  if (!kelas || !/^\d{4}-\d{2}-\d{2}$/.test(dari)) {
+    return NextResponse.json({ m: [] }, { status: 400 })
+  }
+
+  // 1. Cryptocurrency via CoinGecko (maksimal 364 hari untuk tier gratis)
+  if (kelas === 'crypto') {
+    const id = simbol.toLowerCase()
+    if (!/^[a-z0-9\-]{1,60}$/.test(id)) return NextResponse.json({ m: [] }, { status: 400 })
+    const awalMs = Date.parse(dari + 'T00:00:00Z')
+    const selisihHari = isFinite(awalMs) ? Math.ceil((Date.now() - awalMs) / 864e5) + 3 : 30
+    const potong = selisihHari > 364
+    const days = Math.min(364, Math.max(2, selisihHari))
+
+    try {
+      const r = await fetch(
+        `https://api.coingecko.com/api/v3/coins/${encodeURIComponent(id)}/market_chart?vs_currency=idr&days=${days}&interval=daily`,
+        { signal: AbortSignal.timeout(8000), next: { revalidate: 300 } },
+      )
+      if (!r.ok) return NextResponse.json({ m: [] }, { status: 502 })
+      const j = await r.json()
+      const prices: unknown[] = j?.prices || []
+      const peta = new Map<string, number>()
+      for (const item of prices) {
+        if (!Array.isArray(item) || typeof item[0] !== 'number' || typeof item[1] !== 'number' || item[1] <= 0) continue
+        const tgl = new Date(item[0]).toISOString().slice(0, 10)
+        peta.set(tgl, item[1])
+      }
+      const m = Array.from(peta.entries()).sort((a, b) => (a[0] < b[0] ? -1 : 1))
+      return NextResponse.json({ m, ...(potong ? { potong: true } : {}) })
+    } catch {
+      return NextResponse.json({ m: [] }, { status: 502 })
     }
-    return NextResponse.json({ seri: null, error: 'param' }, { status: 400 })
-  } catch { return NextResponse.json({ seri: null, error: true }, { status: 502 }) }
+  }
+
+  const q = periodParams(dari)
+
+  // 2. Emas dunia (GC=F dalam USD/troy oz) dikonversi ke IDR/gram memakai USDIDR=X
+  if (kelas === 'emas') {
+    const [goldRes, kursRes] = await Promise.all([
+      fetchYahooChart('GC=F', q, 300),
+      fetchYahooChart('USDIDR=X', q, 300),
+    ])
+    const gold = ekstrakSeriYahoo(goldRes)
+    const kurs = ekstrakSeriYahoo(kursRes)
+    if (!gold.length) return NextResponse.json({ m: [] }, { status: 502 })
+
+    let idx = 0
+    let curKurs = kurs[0]?.[1] || 16200
+    const m: TitikMentah[] = gold.map(([tgl, usdOz]) => {
+      while (idx < kurs.length && kurs[idx][0] <= tgl) {
+        curKurs = kurs[idx][1]
+        idx++
+      }
+      return [tgl, (usdOz * curKurs) / 31.1035]
+    })
+    return NextResponse.json({ m })
+  }
+
+  // 3. Saham IDX, Saham AS / Indeks, dan Valas
+  let yahooSymbol = ''
+  if (kelas === 'saham') {
+    const clean = simbol.toUpperCase().replace(/\.JK$/i, '')
+    if (!/^[A-Z0-9]{1,10}$/.test(clean)) return NextResponse.json({ m: [] }, { status: 400 })
+    yahooSymbol = `${clean}.JK`
+  } else if (kelas === 'ussaham') {
+    const clean = simbol.toUpperCase()
+    if (!/^[\^A-Z0-9.\-]{1,15}$/.test(clean)) return NextResponse.json({ m: [] }, { status: 400 })
+    yahooSymbol = clean
+  } else if (kelas === 'forex') {
+    const clean = simbol.toUpperCase()
+    if (!/^[A-Z]{3}$/.test(clean)) return NextResponse.json({ m: [] }, { status: 400 })
+    yahooSymbol = `${clean}IDR=X`
+  } else {
+    return NextResponse.json({ m: [] }, { status: 400 })
+  }
+
+  const res = await fetchYahooChart(yahooSymbol, q, 300)
+  if (!res) return NextResponse.json({ m: [] }, { status: 502 })
+
+  return NextResponse.json({ m: ekstrakSeriYahoo(res) })
 }
