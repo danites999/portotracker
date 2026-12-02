@@ -348,10 +348,11 @@ export function Daftar({ rows, M, t, onEdit, onDel, fokus, onFokus, bisaBeli, on
   const pl = (r: Baris) => r.nilai - r.modal + (r.terima || 0) + (r.realisasi || 0)
   const pp = (r: Baris) => (r.modal ? (pl(r) / r.modal) * 100 : 0)
   const Aksi = ({ id }: { id: string }) => (
-    <span className="flex flex-wrap justify-end gap-x-3 gap-y-1 text-xs font-medium">
-      <button className="text-emerald-700 hover:underline dark:text-emerald-400" onClick={() => onFokus(id)}>
-        {fokus === id ? t('Tutup') : t('Ringkasan')}
-      </button>
+    <span
+      className="flex flex-wrap justify-end gap-x-3 gap-y-1 text-xs font-medium"
+      onClick={e => e.stopPropagation()}
+      onKeyDown={e => e.stopPropagation()}
+    >
       {bisaBeli && (
         <button className="text-slate-700 hover:underline dark:text-slate-300" onClick={() => onBeli(id)}>
           {t('Transaksi')}
@@ -371,7 +372,21 @@ export function Daftar({ rows, M, t, onEdit, onDel, fokus, onFokus, bisaBeli, on
     <>
       <div className="space-y-3 md:hidden">
         {rows.map(r => (
-          <div key={r.id} className={`${card}${fokus === r.id ? ' ring-2 ring-emerald-600' : ''}`}>
+          <div
+            key={r.id}
+            role="button"
+            tabIndex={0}
+            aria-expanded={fokus === r.id}
+            onClick={() => onFokus(r.id)}
+            onKeyDown={e => {
+              if (e.target !== e.currentTarget) return
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                onFokus(r.id)
+              }
+            }}
+            className={`${card} cursor-pointer transition hover:border-emerald-500/50 active:scale-[0.995]${fokus === r.id ? ' ring-2 ring-emerald-600' : ''}`}
+          >
             <div className="flex items-start justify-between gap-2">
               <div>
                 <p className="font-semibold">{r.nama}</p>
@@ -399,7 +414,20 @@ export function Daftar({ rows, M, t, onEdit, onDel, fokus, onFokus, bisaBeli, on
           </thead>
           <tbody>
             {rows.map(r => (
-              <tr key={r.id} className={`border-t border-slate-200/80 align-top dark:border-slate-800${fokus === r.id ? ' bg-emerald-50/70 dark:bg-emerald-950/30' : ' hover:bg-slate-50/60 dark:hover:bg-slate-800/30'}`}>
+              <tr
+                key={r.id}
+                tabIndex={0}
+                aria-expanded={fokus === r.id}
+                onClick={() => onFokus(r.id)}
+                onKeyDown={e => {
+                  if (e.target !== e.currentTarget) return
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    onFokus(r.id)
+                  }
+                }}
+                className={`cursor-pointer border-t border-slate-200/80 align-top transition dark:border-slate-800${fokus === r.id ? ' bg-emerald-50/70 dark:bg-emerald-950/30' : ' hover:bg-slate-50/60 dark:hover:bg-slate-800/30'}`}
+              >
                 <td className="px-3.5 py-3">
                   <p className="font-semibold">{r.nama}</p>
                   <p className="text-xs text-slate-500">{r.sub}</p>
