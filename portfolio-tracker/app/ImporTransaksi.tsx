@@ -22,6 +22,27 @@ export type BarisImpor = {
 
 const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36)
 
+const BULAN_MAP: Record<string, number> = {
+  jan: 1,
+  feb: 2,
+  mar: 3,
+  apr: 4,
+  may: 5,
+  mei: 5,
+  jun: 6,
+  jul: 7,
+  aug: 8,
+  agu: 8,
+  agt: 8,
+  sep: 9,
+  oct: 10,
+  okt: 10,
+  nov: 11,
+  nop: 11,
+  dec: 12,
+  des: 12,
+}
+
 function parseTanggal(val: unknown): string {
   if (val instanceof Date && isFinite(val.getTime())) {
     return val.toLocaleDateString('en-CA')
@@ -32,17 +53,30 @@ function parseTanggal(val: unknown): string {
   }
   const s = String(val || '').trim()
   if (!s) return ''
+
   const iso = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/)
   if (iso) return `${iso[1]}-${iso[2].padStart(2, '0')}-${iso[3].padStart(2, '0')}`
-  const dmy = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/)
+
+  const teksBulan = s.match(/^(\d{1,2})[\s\-./]+([a-zA-Z]{3,9})[\s\-./]+(\d{2,4})/)
+  if (teksBulan) {
+    const hari = Number(teksBulan[1])
+    const bln = BULAN_MAP[teksBulan[2].slice(0, 3).toLowerCase()]
+    const y = teksBulan[3].length === 2 ? `20${teksBulan[3]}` : teksBulan[3]
+    if (bln && hari >= 1 && hari <= 31) {
+      return `${y}-${String(bln).padStart(2, '0')}-${String(hari).padStart(2, '0')}`
+    }
+  }
+
+  const dmy = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})/)
   if (dmy) {
     const a = Number(dmy[1])
     const b = Number(dmy[2])
-    const y = dmy[3]
+    const y = dmy[3].length === 2 ? `20${dmy[3]}` : dmy[3]
     const hari = a > 12 ? a : b > 12 ? b : a
     const bln = a > 12 ? b : b > 12 ? a : b
     return `${y}-${String(bln).padStart(2, '0')}-${String(hari).padStart(2, '0')}`
   }
+
   const parsed = Date.parse(s)
   if (isFinite(parsed)) return new Date(parsed).toISOString().slice(0, 10)
   return ''
@@ -72,8 +106,119 @@ function parseAngka(val: unknown): number {
 
 function parseJenis(val: unknown): 'beli' | 'jual' {
   const s = String(val || '').trim().toLowerCase()
-  if (/^(jual|sell|s|out|keluar|redemption|redeem)/.test(s)) return 'jual'
+  if (/^(jual|sell|s|j|out|keluar|redemption|redeem|withdraw)/.test(s)) return 'jual'
   return 'beli'
+}
+
+function bersihkanSimbol(raw: unknown, kelas: Kelas): string {
+  const s = String(raw || '').trim()
+  if (!s) return ''
+  if (kelas === 'saham' || kelas === 'ussaham') {
+    return s
+      .replace(/\.JK$/i, '')
+      .split(/[\s\-(]/)[0]
+      .trim()
+      .toUpperCase()
+  }
+  return s.toUpperCase()
+}
+
+const POLA_HEADER = [
+  /^(tanggal|tgl|date|trade\s*date|tgl\.?\s*transaksi|waktu)/i,
+  /^(kode|simbol|symbol|ticker|stock|emiten|coin|aset|asset|produk|nama\s*produk)/i,
+  /^(jenis|tipe|type|side|action|aksi|beli\/jual|buy\/sell|b\/s|j\/b|transaksi)/i,
+  /^(jumlah|qty|quantity|volume|lot|lembar|unit|share|koin|gram)/i,
+  /^(harga|price|nav|nab|kurs\s*beli|rate|avg\.?\s*price)/i,
+]
+
+function cariIndeksHeader(rows: any[][]): number {
+  let terbaikIdx = -1
+  let skorTerbaik = 0
+  const batas = Math.min(rows.length, 30)
+
+  for (let i = 0; i < batas; i++) {
+    let skor = 0
+    for (const sel of rows[i]) {
+      const teks = String(sel ?? '').trim()
+      if (!teks) continue
+      if (POLA_HEADER.some(re => re.test(teks))) skor++
+    }
+    if (skor > skorTerbaik) {
+      skorTerbaik = skor
+      terbaikIdx = i
+    }
+  }
+  return skorTerbaik >= 2 ? terbaikIdx : -1
+}
+
+async function ekstrakTabelPdf(buf: ArrayBuffer): Promise<any[][]> {
+  const pdfjs = await import('pdfjs-dist')
+  pdfjs.GlobalWorkerOptions.workerSrc = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`
+
+  const loadingTask = pdfjs.getDocument({ data: new Uint8Array(buf) })
+  const pdf = await loadingTask.promise
+  const semuaBaris: any[][] = []
+  let totalTeks = 0
+
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const page = await pdf.getPage(p)
+    const content = await page.getTextContent()
+    const items = (content.items as any[])
+      .filter(it => typeof it.str === 'string' && it.str.trim() !== '')
+      .map(it => {
+        const str = it.str.trim()
+        totalTeks += str.length
+        return {
+          str,
+          x: Number(it.transform?.[4] ?? 0),
+          y: Number(it.transform?.[5] ?? 0),
+          w: Number(it.width ?? 0),
+        }
+      })
+
+    if (!items.length) continue
+
+    items.sort((a, b) => b.y - a.y || a.x - b.x)
+    const barisY: { y: number; items: typeof items }[] = []
+    for (const it of items) {
+      const target = barisY.find(b => Math.abs(b.y - it.y) <= 3.5)
+      if (target) target.items.push(it)
+      else barisY.push({ y: it.y, items: [it] })
+    }
+
+    for (const b of barisY) {
+      b.items.sort((a, c) => a.x - c.x)
+      const sel: string[] = []
+      let curr = ''
+      let prevEnd = -Infinity
+
+      for (const it of b.items) {
+        const gap = it.x - prevEnd
+        if (prevEnd === -Infinity) {
+          curr = it.str
+        } else if (gap > 9) {
+          sel.push(curr.trim())
+          curr = it.str
+        } else {
+          curr += (gap > 1.5 ? ' ' : '') + it.str
+        }
+        prevEnd = it.x + (it.w > 0 ? it.w : it.str.length * 4.5)
+      }
+      if (curr.trim()) sel.push(curr.trim())
+      if (sel.length) semuaBaris.push(sel)
+    }
+  }
+
+  if (totalTeks < 10) {
+    throw new Error('SCAN_PDF')
+  }
+
+  const maxKolom = semuaBaris.reduce((m, r) => Math.max(m, r.length), 0)
+  return semuaBaris.map(r => {
+    const padded = r.slice()
+    while (padded.length < maxKolom) padded.push('')
+    return padded
+  })
 }
 
 export function ModalImporTrx({
@@ -104,23 +249,58 @@ export function ModalImporTrx({
   const [colHarga, setColHarga] = useState('')
   const [colKurs, setColKurs] = useState('')
   const [manualToggle, setManualToggle] = useState<Record<number, boolean>>({})
+  const [membaca, setMembaca] = useState(false)
   const [err, setErr] = useState('')
 
   const bacaBerkas = async (f: File) => {
     setErr('')
+    setMembaca(true)
     try {
       const buf = await f.arrayBuffer()
-      const wb = XLSX.read(buf, { type: 'array', cellDates: true })
-      const sheet = wb.Sheets[wb.SheetNames[0]]
-      const rows: any[][] = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' })
+      const isPdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name)
+      let rows: any[][] = []
+
+      if (isPdf) {
+        rows = await ekstrakTabelPdf(buf)
+      } else {
+        const wb = XLSX.read(buf, { type: 'array', cellDates: true })
+        const sheet = wb.Sheets[wb.SheetNames[0]]
+        rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' })
+      }
+
       const bersih = rows.filter(r => Array.isArray(r) && r.some(c => String(c ?? '').trim() !== ''))
-      if (bersih.length < 2) {
+      if (!bersih.length) {
         setErr(t('Berkas tidak berisi baris transaksi yang dapat dibaca.'))
         return
       }
-      const hdr = bersih[0].map((c, i) => String(c || `Kolom ${i + 1}`).trim())
+
+      const idxHeader = cariIndeksHeader(bersih)
+      const tanpaHeader = idxHeader === -1 && bersih[0].some(sel => parseTanggal(sel) !== '')
+      let hdr: string[] = []
+      let dataRows: any[][] = []
+
+      if (tanpaHeader) {
+        hdr = bersih[0].map((_, i) => `Kolom ${i + 1}`)
+        dataRows = bersih
+      } else {
+        const barisHdr = idxHeader >= 0 ? bersih[idxHeader] : bersih[0]
+        const terpakai = new Map<string, number>()
+        hdr = barisHdr.map((c, i) => {
+          const dasar = String(c || `Kolom ${i + 1}`).trim()
+          const hitung = (terpakai.get(dasar) || 0) + 1
+          terpakai.set(dasar, hitung)
+          return hitung > 1 ? `${dasar} (${hitung})` : dasar
+        })
+        dataRows = bersih.slice((idxHeader >= 0 ? idxHeader : 0) + 1)
+      }
+
+      if (!dataRows.length) {
+        setErr(t('Berkas tidak berisi baris transaksi yang dapat dibaca.'))
+        return
+      }
+
       setHeaders(hdr)
-      setRawRows(bersih.slice(1))
+      setRawRows(dataRows)
       setNamaFile(f.name)
       setManualToggle({})
 
@@ -128,12 +308,18 @@ export function ModalImporTrx({
       const cari = (re: RegExp) => hdr.find(h => re.test(h.toLowerCase())) || ''
       setColTgl(cari(/tanggal|tgl|date|time|waktu/))
       setColSimbol(cari(/kode|simbol|symbol|ticker|stock|emiten|coin|aset|asset|produk/))
-      setColJenis(cari(/jenis|tipe|type|side|action|aksi|beli\/jual|buy\/sell/))
+      setColJenis(cari(/jenis|tipe|type|side|action|aksi|beli\/jual|buy\/sell|b\/s|j\/b/))
       setColJumlah(cari(/jumlah|qty|quantity|volume|lot|lembar|unit|share|koin|gram/))
-      setColHarga(cari(/harga|price|nav|kurs beli|rate/))
+      setColHarga(cari(/harga|price|nav|nab|kurs beli|rate/))
       setColKurs(cari(/kurs|exchange|usd\/idr|usdidr/))
-    } catch {
-      setErr(t('Gagal membaca file'))
+    } catch (e: any) {
+      if (e?.message === 'SCAN_PDF') {
+        setErr('PDF tidak berisi teks yang dapat dibaca (kemungkinan hasil scan atau gambar).')
+      } else {
+        setErr(t('Gagal membaca file'))
+      }
+    } finally {
+      setMembaca(false)
     }
   }
 
@@ -183,7 +369,7 @@ export function ModalImporTrx({
       const simbol = asetTarget
         ? simbolTarget
         : iSim >= 0
-          ? String(row[iSim] || '').trim().toUpperCase()
+          ? bersihkanSimbol(row[iSim], kelas)
           : ''
       const jenis = iJns >= 0 ? parseJenis(row[iJns]) : 'beli'
       const jmlRaw = parseAngka(row[iJml])
@@ -258,33 +444,36 @@ export function ModalImporTrx({
   }
 
   return (
-    <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/55 sm:items-center" onClick={onClose}>
+    <div
+      className="animate-fade-in fixed inset-0 z-30 flex items-end justify-center bg-slate-950/55 backdrop-blur-[2px] sm:items-center sm:p-4"
+      onClick={onClose}
+    >
       <div
-        className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl dark:bg-slate-900 sm:rounded-2xl"
+        className="animate-modal-pop max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-t-3xl border border-slate-200/80 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-900 sm:rounded-3xl"
         onClick={e => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold">
-              {t('Impor transaksi dari CSV / Excel')}
+              {t('Impor transaksi dari CSV / Excel')} / PDF
               {asetTarget && simbolTarget ? ` · ${simbolTarget}` : ''}
             </h2>
             <p className="mt-1 text-xs text-slate-500">
-              {t('Unggah berkas riwayat transaksi dari sekuritas atau platform investasi (.csv, .xlsx, .xls). Diproses langsung di browser tanpa disimpan ke server.')}
+              Unggah berkas riwayat transaksi atau e-statement dari sekuritas (.csv, .xlsx, .xls, .pdf). Diproses langsung di browser tanpa disimpan ke server.
             </p>
           </div>
           <button className="btn !px-2.5" onClick={onClose}>✕</button>
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <button type="button" className="btn-p" onClick={() => fileRef.current?.click()}>
-            {namaFile ? t('Ganti berkas') : t('Pilih berkas CSV atau Excel')}
+          <button type="button" className="btn-p" disabled={membaca} onClick={() => fileRef.current?.click()}>
+            {membaca ? t('Memuat…') : namaFile ? t('Ganti berkas') : `${t('Pilih berkas CSV atau Excel')} / PDF`}
           </button>
           {namaFile && <span className="text-xs font-medium text-slate-600 dark:text-slate-300">{namaFile} ({rawRows.length} baris)</span>}
           <input
             ref={fileRef}
             type="file"
-            accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+            accept=".csv,.xlsx,.xls,.pdf,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/pdf"
             className="hidden"
             onChange={e => {
               const f = e.target.files?.[0]
@@ -381,7 +570,7 @@ export function ModalImporTrx({
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-semibold text-slate-700 dark:text-slate-300">{t('Pratinjau & deteksi duplikat')}</span>
                   <div className="flex gap-3">
-                    <span className="text-emerald-600 font-medium">{jumlahSiap} {t('transaksi siap diimpor')}</span>
+                    <span className="font-medium text-emerald-600">{jumlahSiap} {t('transaksi siap diimpor')}</span>
                     {jumlahDuplikat > 0 && <span className="text-amber-600">{jumlahDuplikat} {t('duplikat dilewati')}</span>}
                   </div>
                 </div>
@@ -390,7 +579,7 @@ export function ModalImporTrx({
                   <table className="w-full text-xs">
                     <thead className="sticky top-0 bg-slate-100 text-left text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                       <tr>
-                        <th className="px-2.5 py-2 w-8"></th>
+                        <th className="w-8 px-2.5 py-2"></th>
                         <th className="px-2.5 py-2">{t('Tanggal beli')}</th>
                         {!asetTarget && <th className="px-2.5 py-2">{t('Aset')}</th>}
                         <th className="px-2.5 py-2">{t('Jenis')}</th>
@@ -411,7 +600,7 @@ export function ModalImporTrx({
                               onChange={e => setManualToggle(m => ({ ...m, [p.idx]: e.target.checked }))}
                             />
                           </td>
-                          <td className="px-2.5 py-1.5 whitespace-nowrap tabular-nums">{p.tanggal || '-'}</td>
+                          <td className="whitespace-nowrap px-2.5 py-1.5 tabular-nums">{p.tanggal || '-'}</td>
                           {!asetTarget && <td className="px-2.5 py-1.5 font-medium">{p.simbol || '-'}</td>}
                           <td className="px-2.5 py-1.5">{t(p.jenis === 'jual' ? 'Jual' : 'Beli')}</td>
                           <td className="px-2.5 py-1.5 text-right tabular-nums">{isFinite(p.jumlah) ? p.jumlah.toLocaleString('id-ID') : '-'}</td>
