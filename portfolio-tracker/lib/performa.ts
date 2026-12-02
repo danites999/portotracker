@@ -48,9 +48,10 @@ export function penerimaanHarian(d: Data): Record<string, number> {
   return out
 }
 
-// Menghitung tanggal mulai berdasarkan rentang waktu (berbasis zona waktu lokal).
-export function tanggalMulai(r: Rentang | Periode, awal?: string): string {
-  const today = hariIni()
+// Menghitung tanggal mulai berdasarkan rentang waktu (mendukung 2 atau 3 argumen).
+export function tanggalMulai(r: Rentang | Periode, todayOrAwal?: string, awalArg?: string): string {
+  const today = awalArg !== undefined && todayOrAwal ? todayOrAwal : hariIni()
+  const awal = awalArg !== undefined ? awalArg : todayOrAwal
   if (r === 'ALL' || r === 'Semua') return awal || today
   if (r === 'YTD') {
     const ytd = `${today.slice(0, 4)}-01-01`
@@ -70,7 +71,7 @@ export function tanggalMulai(r: Rentang | Periode, awal?: string): string {
   return awal && batas < awal ? awal : batas
 }
 
-// Memotong deret harian sesuai rentang periode yang dipilih pengguna (berbasis tanggal lokal).
+// Memotong deret harian sesuai rentang periode yang dipilih pengguna.
 export function potongPeriode(seri: TitikTotal[], periode: Periode): TitikTotal[] {
   if (seri.length <= 1 || periode === 'Semua') return seri
   const batas = tanggalMulai(periode, seri[0].t)
@@ -135,14 +136,43 @@ export function ringkasPerforma(kurva: Titik[]): RingkasanPerforma | null {
   return { totalPct, cagr, maxDd, hari, awal, akhir }
 }
 
-// Kompatibilitas untuk komponen Performa.tsx
-export function hitungPerforma(seri: Pt[], terima: Record<string, number> = {}) {
-  const kurva = kurvaTwr(seri, terima)
+// Kompatibilitas untuk komponen app/Performa.tsx
+export function hitungPerforma(
+  seri: Pt[],
+  terima: Record<string, number> = {},
+  dgnIncome = true,
+  mulai?: string,
+) {
+  const terpotong = mulai && seri.length > 1 ? seri.filter(p => p.t >= mulai) : seri
+  const aktif = terpotong.length >= 2 ? terpotong : seri
+  const petaTerima = dgnIncome ? terima : {}
+
+  const kurva = kurvaTwr(aktif, petaTerima)
   const stat = ringkasPerforma(kurva)
-  const awalPt = seri[0]
-  const akhirPt = seri[seri.length - 1]
-  const untung = awalPt && akhirPt ? akhirPt.v - akhirPt.m - (awalPt.v - awalPt.m) : 0
+  const awalPt = aktif[0]
+  const akhirPt = aktif[aktif.length - 1]
+  const mulaiEfektif = awalPt?.t || mulai || ''
+  const akhirEfektif = akhirPt?.t || ''
+
+  let totalIncome = 0
+  if (dgnIncome && mulaiEfektif) {
+    for (const [tgl, nom] of Object.entries(terima)) {
+      if (tgl > mulaiEfektif && (!akhirEfektif || tgl <= akhirEfektif)) {
+        totalIncome += nom
+      }
+    }
+  }
+
+  const selisihUnrealized = awalPt && akhirPt ? akhirPt.v - akhirPt.m - (awalPt.v - awalPt.m) : 0
+  const selisihRealisasi =
+    awalPt && akhirPt && typeof akhirPt.realisasi === 'number' && typeof awalPt.realisasi === 'number'
+      ? akhirPt.realisasi - awalPt.realisasi
+      : 0
+  const untung = selisihUnrealized + selisihRealisasi + totalIncome
+
   return {
+    mulaiEfektif,
+    akhirEfektif,
     kurva,
     seri: kurva,
     twr: stat?.totalPct ?? 0,
@@ -154,8 +184,8 @@ export function hitungPerforma(seri: Pt[], terima: Record<string, number> = {}) 
     maxDd: stat?.maxDd ?? 0,
     untung,
     hari: stat?.hari ?? 0,
-    awal: stat?.awal ?? '',
-    akhir: stat?.akhir ?? '',
+    awal: stat?.awal ?? mulaiEfektif,
+    akhir: stat?.akhir ?? akhirEfektif,
   }
 }
 
