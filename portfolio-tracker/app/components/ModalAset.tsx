@@ -32,10 +32,10 @@ export default function ModalAset({ kelas, aset, kursSekarang, t, onSave, onClos
   const today = hariIni()
 
   // Saham IDX
-  const [kode, setKode] = useState(
-    aset && 'kode' in aset ? aset.kode : '',
+  const [kode, setKode] = useState<string>(
+    aset && 'kode' in aset && aset.kode ? aset.kode : '',
   )
-  const [lembar, setLembar] = useState(
+  const [lembar, setLembar] = useState<string>(
     aset && 'lembar' in aset ? String(aset.lembar) : '',
   )
 
@@ -43,107 +43,107 @@ export default function ModalAset({ kelas, aset, kursSekarang, t, onSave, onClos
   const [jenisUs, setJenisUs] = useState<'Saham' | 'ETF'>(
     aset && 'jenis' in aset && aset.jenis === 'ETF' ? 'ETF' : 'Saham',
   )
-  const [kursBeli, setKursBeli] = useState(
+  const [kursBeli, setKursBeli] = useState<string>(
     aset && 'kursBeli' in aset && aset.kursBeli ? String(aset.kursBeli) : String(kursSekarang || 16200),
   )
 
   // Reksadana & Properti
-  const [nama, setNama] = useState(
-    aset && 'nama' in aset ? aset.nama : '',
+  const [nama, setNama] = useState<string>(
+    aset && 'nama' in aset && aset.nama ? aset.nama : '',
   )
-  const [jenisReksa, setJenisReksa] = useState(
-    aset && 'jenis' in aset && kelas === 'reksa' ? aset.jenis : 'Pasar Uang',
+  const [jenisReksa, setJenisReksa] = useState<string>(
+    aset && 'jenis' in aset && kelas === 'reksa' && aset.jenis ? aset.jenis : 'Pasar Uang',
   )
-  const [unit, setUnit] = useState(
+  const [unit, setUnit] = useState<string>(
     aset && 'unit' in aset ? String(aset.unit) : '',
   )
-  const [navBeli, setNavBeli] = useState(
+  const [navBeli, setNavBeli] = useState<string>(
     aset && 'navBeli' in aset ? String(aset.navBeli) : '',
   )
-  const [navTerbaru, setNavTerbaru] = useState(
+  const [navTerbaru, setNavTerbaru] = useState<string>(
     aset && 'navTerbaru' in aset ? String(aset.navTerbaru) : '',
   )
-  const [tglNav, setTglNav] = useState(
-    aset && 'tglNav' in aset ? aset.tglNav : today,
+  const [tglNav, setTglNav] = useState<string>(
+    aset && 'tglNav' in aset && aset.tglNav ? aset.tglNav : today,
   )
 
   // Crypto
-  const [cariKoin, setCariKoin] = useState('')
+  const [cariKoin, setCariKoin] = useState<string>('')
   const [hasilKoin, setHasilKoin] = useState<CoinHasil[]>([])
   const [mencari, setMencari] = useState(false)
-  const [coinId, setCoinId] = useState(
-    aset && 'coinId' in aset ? aset.coinId : '',
+  const [coinId, setCoinId] = useState<string>(
+    aset && 'coinId' in aset && aset.coinId ? aset.coinId : '',
   )
-  const [simbol, setSimbol] = useState(
-    aset && 'simbol' in aset ? aset.simbol : '',
+  const [simbol, setSimbol] = useState<string>(
+    aset && 'simbol' in aset && aset.simbol ? aset.simbol : '',
   )
   const [mataCrypto, setMataCrypto] = useState<'IDR' | 'USD'>(
     aset && 'mata' in aset && kelas === 'crypto' && aset.mata === 'USD' ? 'USD' : 'IDR',
   )
 
   // Valas
-  const [mataForex, setMataForex] = useState(
-    aset && 'mata' in aset && kelas === 'forex' ? aset.mata : 'USD',
+  const [mataForex, setMataForex] = useState<string>(
+    aset && 'mata' in aset && kelas === 'forex' && aset.mata ? aset.mata : 'USD',
   )
 
   // Emas
-  const [jenisEmas, setJenisEmas] = useState(
-    aset && 'jenis' in aset && kelas === 'emas' ? aset.jenis : 'Emas fisik / Antam',
+  const [jenisEmas, setJenisEmas] = useState<string>(
+    aset && 'jenis' in aset && kelas === 'emas' && aset.jenis ? aset.jenis : 'Emas fisik / Antam',
   )
-  const [gram, setGram] = useState(
+  const [gram, setGram] = useState<string>(
     aset && 'gram' in aset ? String(aset.gram) : '',
   )
-  const [hargaManual, setHargaManual] = useState(
+  const [hargaManual, setHargaManual] = useState<string>(
     aset && 'hargaManual' in aset ? String(aset.hargaManual) : '0',
   )
 
   // Properti
-  const [jenisProp, setJenisProp] = useState(
-    aset && 'jenis' in aset && kelas === 'properti' ? aset.jenis : 'Rumah',
+  const [jenisProp, setJenisProp] = useState<string>(
+    aset && 'jenis' in aset && kelas === 'properti' && aset.jenis ? aset.jenis : 'Rumah',
   )
-  const [lokasi, setLokasi] = useState(
+  const [lokasi, setLokasi] = useState<string>(
     aset && 'lokasi' in aset && aset.lokasi ? aset.lokasi : '',
   )
-  const [nilaiProp, setNilaiProp] = useState(
+  const [nilaiProp, setNilaiProp] = useState<string>(
     aset && 'nilai' in aset ? String(aset.nilai) : '',
   )
-  const [tglNilai, setTglNilai] = useState(
-    aset && 'tglNilai' in aset ? aset.tglNilai : today,
+  const [tglNilai, setTglNilai] = useState<string>(
+    aset && 'tglNilai' in aset && aset.tglNilai ? aset.tglNilai : today,
   )
 
   // Deposito
-  const [bank, setBank] = useState(
-    aset && 'bank' in aset ? aset.bank : '',
+  const [bank, setBank] = useState<string>(
+    aset && 'bank' in aset && aset.bank ? aset.bank : '',
   )
-  const [pokok, setPokok] = useState(
+  const [pokok, setPokok] = useState<string>(
     aset && 'pokok' in aset ? String(aset.pokok) : '',
   )
-  const [bunga, setBunga] = useState(
+  const [bunga, setBunga] = useState<string>(
     aset && 'bunga' in aset ? String(aset.bunga) : '',
   )
-  const [tenor, setTenor] = useState(
+  const [tenor, setTenor] = useState<string>(
     aset && 'tenor' in aset ? String(aset.tenor) : '6',
   )
-  const [pajak, setPajak] = useState(
+  const [pajak, setPajak] = useState<string>(
     aset && 'pajak' in aset ? String(aset.pajak) : '20',
   )
-  const [aro, setAro] = useState(
+  const [aro, setAro] = useState<boolean>(
     aset && 'aro' in aset ? Boolean(aset.aro) : false,
   )
 
   // Field umum jumlah, hargaBeli, tanggal
-  const [jumlah, setJumlah] = useState(
+  const [jumlah, setJumlah] = useState<string>(
     aset && 'jumlah' in aset ? String(aset.jumlah) : '',
   )
-  const [hargaBeli, setHargaBeli] = useState(
+  const [hargaBeli, setHargaBeli] = useState<string>(
     aset && 'hargaBeli' in aset
       ? String(aset.hargaBeli)
       : aset && 'kursBeli' in aset
         ? String(aset.kursBeli)
         : '',
   )
-  const [tanggal, setTanggal] = useState(aset ? aset.tanggal : today)
-  const [err, setErr] = useState('')
+  const [tanggal, setTanggal] = useState<string>(aset ? aset.tanggal : today)
+  const [err, setErr] = useState<string>('')
 
   async function cariCrypto() {
     const q = cariKoin.trim()
