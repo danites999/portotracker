@@ -6,7 +6,7 @@ import { muat, simpan, muatCloud, simpanCloud, kosong, ekspor, impor, contoh } f
 import { sb } from '@/lib/supabase'
 import { tr, Lang } from '@/lib/i18n'
 import { hitung, rp } from '@/lib/calc'
-import { Awal, T } from './Awal'
+import { Awal } from './Awal'
 import { Ticker } from './Ticker'
 import { Kalender } from './Kalender'
 import { Charts, Pil } from './Charts'
@@ -17,16 +17,17 @@ import { PanelFitur, FiturId } from './PanelFitur'
 import { Analisis } from './Analisis'
 import { Perencanaan } from './Perencanaan'
 import { KalkulatorForex } from './KalkulatorForex'
-import { punyaTrx, daftarTrx, ringkasTrx, terapkan } from '@/lib/transaksi'
+import { punyaTrx, daftarTrx, ringkasTrx, terapkan, KUNCI } from '@/lib/transaksi'
 import { Cache, kunciSeri, dariApi, simbolApi, totalHarian, ringkas, hariIni } from '@/lib/seri'
 import { namaDari, namaSapaan } from '@/lib/akun'
 import { daftarTerima, penerimaanHarian } from '@/lib/penerimaan'
 import { NAMA, WARNA, KELAS, Form, FormTrx, FormTerima } from './FormAset'
 import { Berita, RingkasanAset, Daftar } from './AsetUI'
 import { ModalKode, SandiBaru, Masuk } from './Auth'
+import { ModalImporTrx } from './ImporTransaksi'
+import { LaporanPdf } from './LaporanPdf'
 
-const KREDIT = 'Created by Dani'
-const card = 'rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900'
+const card = 'rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-slate-900/[0.02] dark:border-slate-800/80 dark:bg-slate-900'
 const pct = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`
 const warna = (n: number) => (n >= 0 ? 'text-emerald-600' : 'text-red-600')
 const jam = (s: string | undefined, t: (x: string) => string) =>
@@ -75,7 +76,8 @@ export default function Home() {
   const [tab, setTab] = useState<'ringkasan' | 'charts' | 'kalender' | 'rebalancing' | 'performa' | 'analisis' | 'perencanaan' | 'kalkulator' | Kelas>('ringkasan')
   const [kelasAkhir, setKelasAkhir] = useState<Kelas>('saham')
   const [rail, setRail] = useState(true)
-  const [menuBuka, setMenuBuka] = useState(false)
+  const [mobileFitur, setMobileFitur] = useState(false)
+  const [setelanBuka, setSetelanBuka] = useState(false)
   const [mataTampil, setMataTampil] = useState('IDR')
   const [kursMap, setKursMap] = useState<Record<string, number>>({})
   const [kursGagal, setKursGagal] = useState(false)
@@ -84,6 +86,8 @@ export default function Home() {
   const [daftarAwal, setDaftarAwal] = useState(false)
   const [formTrx, setFormTrx] = useState<{ k: Kelas; aid: string; tid?: string } | null>(null)
   const [formTerima, setFormTerima] = useState<{ k: Kelas; aid: string; tid?: string } | null>(null)
+  const [imporModal, setImporModal] = useState<{ k?: Kelas; aid?: string } | null>(null)
+  const [cetakPdf, setCetakPdf] = useState(false)
   const [kodeModal, setKodeModal] = useState<'tawar' | 'tampil' | null>(null)
   const [kodePulih, setKodePulih] = useState('')
   const [butuhKode, setButuhKode] = useState(false)
@@ -290,7 +294,6 @@ export default function Home() {
     new Date(x + 'T00:00:00Z').toLocaleDateString(t('id-ID'), grafik.length > 180 ? { month: 'short', year: '2-digit', timeZone: 'UTC' } : { day: 'numeric', month: 'short', timeZone: 'UTC' })
   const pilih = (k: Kelas) => { setTab(k); setKelasAkhir(k); setFokus(null) }
 
-  // Pengingat proaktif untuk halaman Ringkasan total
   const pengingat = useMemo(() => {
     const out: { k: Kelas; id: string; nama: string; ket: string }[] = []
     KELAS.forEach(k => {
@@ -347,6 +350,29 @@ export default function Home() {
     }))
     setFokus(aid)
     setFormTrx(null)
+  }
+
+  const simpanImporMassal = (k: Kelas, asetId: string | null, simbolBaru: string, transaksiBaru: Trx[]) => {
+    setD(p => {
+      const list = [...(p[k] as any[])]
+      if (asetId) {
+        return {
+          ...p,
+          [k]: list.map(a => (a.id === asetId ? terapkan(k, a, [...daftarTrx(k, a), ...transaksiBaru]) : a)),
+        }
+      }
+      const idBaru = Math.random().toString(36).slice(2) + Date.now().toString(36)
+      const awal = transaksiBaru[0]
+      const base: any = { id: idBaru, tanggal: awal.tanggal, [KUNCI[k].q]: 0, [KUNCI[k].h]: 0 }
+      if (k === 'saham') base.kode = simbolBaru
+      else if (k === 'ussaham') { base.kode = simbolBaru; base.jenis = 'Saham' }
+      else if (k === 'reksa') { base.nama = simbolBaru; base.jenis = 'Pasar uang'; base.navTerbaru = awal.harga; base.tglNav = awal.tanggal }
+      else if (k === 'crypto') { base.coinId = simbolBaru.toLowerCase(); base.simbol = simbolBaru; base.mata = 'IDR' }
+      else if (k === 'forex') base.mata = simbolBaru
+      else if (k === 'emas') { base.jenis = 'Emas batangan'; base.hargaManual = 0 }
+      return { ...p, [k]: [...list, terapkan(k, base, transaksiBaru)] }
+    })
+    setTimeout(refresh, 0)
   }
 
   const hapusTrx = (k: Kelas, aid: string, tid: string) =>
@@ -434,6 +460,7 @@ export default function Home() {
   }, [mataTampil])
 
   const asetDatar = useMemo(() => KELAS.flatMap(k => rows[k].map(r => ({ nama: r.nama, k, nilai: r.nilai }))), [rows])
+  const sapaan = sb ? namaSapaan(user?.email) : ''
 
   if (sb && cek) return null
   if ((!sb || !user) && layar === 'awal') {
@@ -451,133 +478,227 @@ export default function Home() {
   if (sb && !user) return <Masuk t={t} lang={lang} setLang={pilihBahasa} daftarAwal={daftarAwal} onKembali={() => setLayar('awal')} />
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-20">
-      <header ref={headerRef} className="sticky top-0 z-10 -mx-4 border-b border-slate-200 bg-stone-50/90 px-4 py-3 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h1 className="text-lg font-semibold leading-tight">Buat Masa Depan<sup className="text-[10px]">™</sup></h1>
-            <p className="text-[11px] leading-tight text-slate-500">{KREDIT}</p>
+    <div className="mx-auto max-w-7xl px-4 pb-28 md:pb-16">
+      {/* Header Minimalis */}
+      <header ref={headerRef} className="no-print sticky top-0 z-20 -mx-4 border-b border-slate-200/80 bg-stone-50/90 px-4 py-3 backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-950/90">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-4">
+            <div>
+              <h1 className="text-base font-bold tracking-tight sm:text-lg">
+                Buat Masa Depan<sup className="text-[10px]">™</sup>
+              </h1>
+              {sapaan && <p className="text-[11px] text-slate-500">{t('Halo')}, {sapaan}</p>}
+            </div>
+
+            {/* Navigasi Utama Desktop */}
+            <nav className="hidden items-center gap-1 rounded-xl bg-slate-200/60 p-1 dark:bg-slate-900 md:flex">
+              <button
+                onClick={() => { setTab('ringkasan'); setFokus(null) }}
+                className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                  tab === 'ringkasan'
+                    ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                }`}
+              >
+                {t('Ringkasan total')}
+              </button>
+              <button
+                onClick={() => { setFokus(null); if (!kelasTab) pilih(kelasAkhir) }}
+                className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                  kelasTab
+                    ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                }`}
+              >
+                {t('Investasi')}
+              </button>
+            </nav>
           </div>
-          <button type="button" className="btn md:hidden" onClick={() => setMenuBuka(!menuBuka)} aria-expanded={menuBuka} aria-controls="menu-header">
-            {menuBuka ? `✕ ${t('Tutup')}` : `☰ ${t('Menu')}`}
-          </button>
-          <div id="menu-header" className={`${menuBuka ? 'flex' : 'hidden'} w-full flex-wrap items-center gap-2 md:flex md:w-auto`}>
-            <select className="!w-auto" value={lang} onChange={e => pilihBahasa(e.target.value as Lang)} aria-label="Language">
-              <option value="id">Indonesia</option>
-              <option value="en">English</option>
-            </select>
-            <label className="flex items-center gap-1 text-sm text-slate-500">
-              <span className="hidden sm:inline">{t('Mata uang')}</span>
-              <select className="!w-auto" value={mataTampil} onChange={e => pilihMata(e.target.value)} aria-label={t('Mata uang tampilan')} title={t('Mata uang tampilan')}>
-                {['IDR', 'USD', 'EUR', 'GBP', 'JPY', 'SGD', 'AUD', 'CNY', 'MYR', 'SAR', 'HKD', 'KRW', 'THB', 'CHF', 'CAD', 'NZD', 'INR', 'AED', 'PHP', 'TWD'].map(c => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
-            </label>
-            <button className="btn" onClick={() => { setHide(!hide); localStorage.setItem('pt-hide', hide ? '0' : '1') }}>
-              {hide ? t('Tampilkan nominal') : t('Sembunyikan nominal')}
+
+          {/* Kontrol Ringkas */}
+          <div className="relative flex items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              className="btn !px-2.5 !py-1.5 text-xs"
+              title={hide ? t('Tampilkan nominal') : t('Sembunyikan nominal')}
+              onClick={() => { setHide(!hide); localStorage.setItem('pt-hide', hide ? '0' : '1') }}
+            >
+              {hide ? '👁️‍🗨️' : '👁️'}
+              <span className="hidden sm:inline">{hide ? t('Tampilkan nominal') : t('Sembunyikan nominal')}</span>
             </button>
-            <select className="!w-auto" value={every} onChange={e => setEvery(Number(e.target.value))} aria-label="Auto-refresh">
-              <option value={0}>{t('Auto-refresh mati')}</option>
-              <option value={1}>{t('Tiap 1 menit')}</option>
-              <option value={5}>{t('Tiap 5 menit')}</option>
-              <option value={15}>{t('Tiap 15 menit')}</option>
-            </select>
-            <button className="btn-p" onClick={refresh} disabled={load}>{load ? t('Memuat…') : t('Refresh sekarang')}</button>
-            {sb && namaSapaan(user?.email) && <span className="text-sm text-slate-500">{t('Halo')}, {namaSapaan(user.email)}</span>}
-            <TemaToggle t={t} />
-            {sb && namaDari(user?.email) && <button className="btn" onClick={() => setKodeModal('tawar')}>{t('Kode pemulihan')}</button>}
-            {sb && <button className="btn" onClick={() => { sb.auth.signOut(); setLayar('awal') }}>{t('Keluar')}</button>}
+
+            <button
+              type="button"
+              className="btn-p !px-3 !py-1.5 text-xs"
+              onClick={refresh}
+              disabled={load}
+            >
+              <span className={load ? 'animate-spin' : ''}>↻</span>
+              <span className="hidden sm:inline">{load ? t('Memuat…') : t('Refresh sekarang')}</span>
+            </button>
+
+            <button
+              type="button"
+              className="btn !px-2.5 !py-1.5 text-xs"
+              onClick={() => setSetelanBuka(!setelanBuka)}
+              aria-expanded={setelanBuka}
+            >
+              ⚙️ <span className="hidden sm:inline">{t('Pengaturan')}</span>
+            </button>
+
+            {/* Popover Pengaturan */}
+            {setelanBuka && (
+              <>
+                <div className="fixed inset-0 z-20" onClick={() => setSetelanBuka(false)} />
+                <div className="absolute right-0 top-11 z-30 w-72 space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl dark:border-slate-800 dark:bg-slate-900">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">{t('Pengaturan')}</span>
+                    <TemaToggle t={t} />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="block text-xs">
+                      <span className="mb-1 block text-slate-500">{t('Bahasa')}</span>
+                      <select className="!py-1.5 text-xs" value={lang} onChange={e => pilihBahasa(e.target.value as Lang)}>
+                        <option value="id">Indonesia</option>
+                        <option value="en">English</option>
+                      </select>
+                    </label>
+                    <label className="block text-xs">
+                      <span className="mb-1 block text-slate-500">{t('Mata uang')}</span>
+                      <select className="!py-1.5 text-xs" value={mataTampil} onChange={e => pilihMata(e.target.value)}>
+                        {['IDR', 'USD', 'EUR', 'GBP', 'JPY', 'SGD', 'AUD', 'CNY', 'MYR', 'SAR', 'HKD', 'KRW', 'THB', 'CHF', 'CAD', 'NZD', 'INR', 'AED', 'PHP', 'TWD'].map(c => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+
+                  <label className="block text-xs">
+                    <span className="mb-1 block text-slate-500">Auto-refresh</span>
+                    <select className="!py-1.5 text-xs" value={every} onChange={e => setEvery(Number(e.target.value))}>
+                      <option value={0}>{t('Auto-refresh mati')}</option>
+                      <option value={1}>{t('Tiap 1 menit')}</option>
+                      <option value={5}>{t('Tiap 5 menit')}</option>
+                      <option value={15}>{t('Tiap 15 menit')}</option>
+                    </select>
+                  </label>
+
+                  {sb && (
+                    <div className="flex flex-col gap-1.5 border-t border-slate-200 pt-2.5 dark:border-slate-800">
+                      {namaDari(user?.email) && (
+                        <button className="btn w-full justify-start text-xs" onClick={() => { setSetelanBuka(false); setKodeModal('tawar') }}>
+                          🔑 {t('Kode pemulihan')}
+                        </button>
+                      )}
+                      <button className="btn w-full justify-start text-xs text-red-600" onClick={() => { setSetelanBuka(false); sb.auth.signOut(); setLayar('awal') }}>
+                        🚪 {t('Keluar')}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
           </div>
         </div>
-        <nav className="mt-3 flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => { setTab('ringkasan'); setFokus(null) }}
-            className={`whitespace-nowrap rounded-lg border border-emerald-700 px-3 py-1.5 text-sm font-medium ${tab === 'ringkasan' ? 'bg-emerald-700 text-white' : 'text-emerald-700 dark:text-emerald-500'}`}
-          >
-            {t('Ringkasan total')}
-          </button>
-          <button
-            onClick={() => { setFokus(null); if (!kelasTab) pilih(kelasAkhir) }}
-            className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium ${kelasTab ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900' : 'border border-slate-300 text-slate-600 dark:border-slate-700 dark:text-slate-400'}`}
-          >
-            {t('Investasi')}
-          </button>
-        </nav>
+
+        {/* Pil Sub-kelas Aset */}
         {kelasTab && (
-          <nav className="mt-2 flex gap-1 overflow-x-auto border-t border-slate-200 pt-2 dark:border-slate-800">
-            {KELAS.map(k => (
-              <button
-                key={k}
-                onClick={() => pilih(k)}
-                className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm ${tab === k ? 'bg-slate-200 font-medium dark:bg-slate-700' : 'text-slate-600 dark:text-slate-400'}`}
-              >
-                {t(NAMA[k])}
-              </button>
-            ))}
+          <nav className="mt-2.5 flex gap-1.5 overflow-x-auto border-t border-slate-200/70 pt-2.5 no-scrollbar dark:border-slate-800/70">
+            {KELAS.map(k => {
+              const jml = d[k]?.length || 0
+              return (
+                <button
+                  key={k}
+                  onClick={() => pilih(k)}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition ${
+                    tab === k
+                      ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+                      : 'bg-slate-200/60 text-slate-600 hover:bg-slate-200 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <span>{t(NAMA[k])}</span>
+                  {jml > 0 && <span className="opacity-75">({jml})</span>}
+                </button>
+              )
+            })}
           </nav>
         )}
       </header>
 
-      {msg && <p className="mt-3 rounded-lg bg-amber-100 p-3 text-sm text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">{msg}</p>}
+      {msg && <p className="mt-3 rounded-2xl bg-amber-100/80 p-3 text-sm text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">{msg}</p>}
       {sb && butuhKode && !kodeModal && (
-        <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-amber-100 p-3 text-sm text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+        <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-amber-100/80 p-3 text-sm text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
           {t('Akunmu belum punya kode pemulihan. Tanpa itu, kata sandi yang lupa tidak bisa dipulihkan.')}
-          <button className="font-medium underline" onClick={() => setKodeModal('tawar')}>{t('Buat sekarang')}</button>
+          <button className="font-semibold underline" onClick={() => setKodeModal('tawar')}>{t('Buat sekarang')}</button>
         </p>
       )}
 
       {(tab === 'ringkasan' || tab === 'rebalancing' || tab === 'analisis' || tab === 'perencanaan' || !!kelasTab) && mataTampil !== 'IDR' && (
         <p className={`mt-3 text-xs ${kursAktif || !kursGagal ? 'text-slate-500' : 'text-amber-700 dark:text-amber-400'}`}>
           {kursAktif
-            ? `${t('Nilai dikonversi dari rupiah dengan kurs')} 1 ${mataTampil} = ${rp(kursAktif)} (${t('kurs tengah')}). ${t('Seluruh nilai, termasuk riwayat dan grafik, memakai kurs terbaru ini, bukan kurs pada tanggal transaksi. Isian dan riwayat catatan tetap dalam mata uang aslinya.')}`
+            ? `${t('Nilai dikonversi dari rupiah dengan kurs')} 1 ${mataTampil} = ${rp(kursAktif)} (${t('kurs tengah')}).`
             : kursGagal
               ? `${t('Kurs')} ${mataTampil} ${t('gagal dimuat, nilai sementara ditampilkan dalam rupiah.')}`
               : t('Memuat kurs…')}
         </p>
       )}
 
-      <div className={`mt-4 ${kelasTab ? '' : `grid gap-4 ${rail ? 'lg:grid-cols-[minmax(0,1fr)_12rem]' : 'lg:grid-cols-[minmax(0,1fr)_3.5rem]'}`}`}>
+      <div className={`mt-4 ${kelasTab ? '' : `grid gap-4 ${rail ? 'lg:grid-cols-[minmax(0,1fr)_13rem]' : 'lg:grid-cols-[minmax(0,1fr)_3.5rem]'}`}`}>
         <div className="min-w-0">
           {tab === 'ringkasan' ? (
             <main className="space-y-4">
               {pengingat.length > 0 && (
-                <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
-                  <p className="font-medium">
+                <div className="rounded-2xl border border-amber-300/80 bg-amber-50/80 p-3.5 text-sm text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
                     {t('Perhatian & pengingat')} ({pengingat.length} {t('perlu perhatian')})
                   </p>
-                  <ul className="mt-1.5 flex flex-wrap gap-2">
+                  <div className="mt-2 flex flex-wrap gap-2">
                     {pengingat.slice(0, 6).map(p => (
-                      <li key={`${p.k}-${p.id}`}>
-                        <button
-                          type="button"
-                          onClick={() => { setTab(p.k); setKelasAkhir(p.k); setFokus(p.id) }}
-                          className="rounded-lg border border-amber-400/70 bg-white/80 px-2.5 py-1 text-left text-xs hover:bg-white dark:border-amber-700 dark:bg-slate-900/80 dark:hover:bg-slate-900"
-                        >
-                          <b>{p.nama}</b> · <span className="text-slate-600 dark:text-slate-400">{p.ket}</span>
-                        </button>
-                      </li>
+                      <button
+                        key={`${p.k}-${p.id}`}
+                        type="button"
+                        onClick={() => { setTab(p.k); setKelasAkhir(p.k); setFokus(p.id) }}
+                        className="rounded-xl border border-amber-400/60 bg-white/90 px-3 py-1.5 text-left text-xs shadow-sm transition hover:bg-white dark:border-amber-700 dark:bg-slate-900/90"
+                      >
+                        <b>{p.nama}</b> · <span className="text-slate-600 dark:text-slate-400">{p.ket}</span>
+                      </button>
                     ))}
-                  </ul>
+                  </div>
                 </div>
               )}
 
+              {/* Kartu Metrik Utama */}
               <div className="grid gap-3 sm:grid-cols-3">
-                <div className={card}><p className="text-sm text-slate-500">{t('Total nilai')}</p><p className="text-2xl font-semibold">{M(total)}</p></div>
-                <div className={card}><p className="text-sm text-slate-500">{t('Total modal')}</p><p className="text-2xl font-semibold">{M(modal)}</p></div>
                 <div className={card}>
-                  <p className="text-sm text-slate-500">{t('Total hasil')}</p>
-                  <p className={`text-2xl font-semibold ${warna(hasil)}`}>{M(hasil)}</p>
-                  <p className={`text-sm ${warna(hasil)}`}>{pct(modal ? (hasil / modal) * 100 : 0)}</p>
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="text-xs font-medium text-slate-500">{t('Total nilai')}</p>
+                  <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums">{M(total)}</p>
+                </div>
+                <div className={card}>
+                  <p className="text-xs font-medium text-slate-500">{t('Total modal')}</p>
+                  <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums">{M(modal)}</p>
+                </div>
+                <div className={card}>
+                  <div className="flex items-baseline justify-between">
+                    <p className="text-xs font-medium text-slate-500">{t('Total hasil')}</p>
+                    <span className={`text-xs font-semibold tabular-nums ${warna(hasil)}`}>{pct(modal ? (hasil / modal) * 100 : 0)}</span>
+                  </div>
+                  <p className={`mt-1 text-2xl font-bold tracking-tight tabular-nums ${warna(hasil)}`}>{M(hasil)}</p>
+                  <p className="mt-1 text-[11px] text-slate-500 tabular-nums">
                     {t('Selisih harga')} {M(pl)} · {t('Penerimaan')} {M(terimaTotal)}
                     {realisasiTotal !== 0 && ` · ${t('terealisasi')} ${M(realisasiTotal)}`}
                   </p>
                 </div>
               </div>
 
+              {/* Grafik Pertumbuhan Nilai */}
               <div className={card}>
-                <h2 className="mb-2 font-medium">{t('Riwayat nilai total')}</h2>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-semibold">{t('Riwayat nilai total')}</h2>
+                  <button type="button" className="btn !py-1 text-xs" onClick={() => setCetakPdf(true)}>
+                    📄 {t('Ekspor Laporan PDF')}
+                  </button>
+                </div>
                 {grafik.length > 1 ? (
                   <div className="h-72">
                     <ResponsiveContainer>
@@ -609,7 +730,7 @@ export default function Home() {
 
               <div className="grid gap-4 md:grid-cols-2">
                 <div className={card}>
-                  <h2 className="mb-2 font-medium">{t('Alokasi aset')}</h2>
+                  <h2 className="mb-2 font-semibold">{t('Alokasi aset')}</h2>
                   {donut.length ? (
                     <>
                       <div className="h-52">
@@ -622,11 +743,11 @@ export default function Home() {
                           </PieChart>
                         </ResponsiveContainer>
                       </div>
-                      <ul className="mt-2 space-y-1 text-sm">
+                      <ul className="mt-2 space-y-1.5 text-sm">
                         {donut.map(x => (
                           <li key={x.k} className="flex justify-between">
                             <span><i className="mr-2 inline-block h-2.5 w-2.5 rounded-full" style={{ background: WARNA[x.k] }} />{x.name}</span>
-                            <span>{((x.value / total) * 100).toFixed(1)}%</span>
+                            <span className="tabular-nums font-medium">{((x.value / total) * 100).toFixed(1)}%</span>
                           </li>
                         ))}
                       </ul>
@@ -637,21 +758,29 @@ export default function Home() {
                 </div>
 
                 <div className={card}>
-                  <h2 className="mb-2 font-medium">{t('Per kelas aset')}</h2>
-                  <ul className="divide-y divide-slate-200 text-sm dark:divide-slate-800">
+                  <h2 className="mb-2 font-semibold">{t('Per kelas aset')}</h2>
+                  <ul className="divide-y divide-slate-200/80 text-sm dark:divide-slate-800">
                     {KELAS.map(k => (
-                      <li key={k} className="flex justify-between py-2">
-                        <span>{t(NAMA[k])} <span className="text-xs text-slate-500">({ket[k]})</span></span>
-                        <span>{M(sum(k, 'nilai'))}</span>
+                      <li key={k} className="flex items-center justify-between py-2.5">
+                        <div>
+                          <button type="button" onClick={() => pilih(k)} className="font-medium hover:text-emerald-600 hover:underline dark:hover:text-emerald-400">
+                            {t(NAMA[k])}
+                          </button>
+                          <span className="block text-[11px] text-slate-500">{ket[k]}</span>
+                        </div>
+                        <span className="tabular-nums font-semibold">{M(sum(k, 'nilai'))}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
               </div>
 
+              {/* Data, Impor & Backup */}
               <div className={card}>
-                <h2 className="mb-2 font-medium">{t('Data dan backup')}</h2>
+                <h2 className="mb-2.5 font-semibold">{t('Data dan backup')}</h2>
                 <div className="flex flex-wrap gap-2">
+                  <button className="btn-p" onClick={() => setImporModal({})}>{t('Impor CSV / Excel')}</button>
+                  <button className="btn" onClick={() => setCetakPdf(true)}>{t('Ekspor Laporan PDF')}</button>
                   <button className="btn" onClick={() => ekspor(d)}>{t('Ekspor JSON')}</button>
                   <button className="btn" onClick={() => fileRef.current?.click()}>{t('Impor JSON')}</button>
                   <button className="btn" onClick={() => confirm(t('Ganti semua data dengan data contoh?')) && setD(contoh())}>{t('Muat data contoh')}</button>
@@ -669,7 +798,7 @@ export default function Home() {
                     }}
                   />
                 </div>
-                <p className="mt-2 text-xs text-slate-500">
+                <p className="mt-2.5 text-xs text-slate-500">
                   {t(sb ? 'Data tersimpan di akunmu. Ekspor JSON tetap berguna sebagai cadangan.' : 'Data tersimpan hanya di browser ini. Ekspor secara berkala sebagai cadangan.')}
                 </p>
               </div>
@@ -727,12 +856,19 @@ export default function Home() {
           ) : (
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
               <main className="min-w-0 space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h2 className="text-lg font-semibold">{t(NAMA[tab])}</h2>
-                    <p className="text-sm text-slate-500">{t('Nilai')} {M(sum(tab, 'nilai'))} · {t('Modal')} {M(sum(tab, 'modal'))}</p>
+                    <h2 className="text-lg font-bold">{t(NAMA[tab])}</h2>
+                    <p className="text-xs text-slate-500 tabular-nums">{t('Nilai')} {M(sum(tab, 'nilai'))} · {t('Modal')} {M(sum(tab, 'modal'))}</p>
                   </div>
-                  <button className="btn-p" onClick={() => setForm({ k: tab })}>{t('Tambah')}</button>
+                  <div className="flex items-center gap-2">
+                    {punyaTrx(tab) && (
+                      <button className="btn text-xs" onClick={() => setImporModal({ k: tab })}>
+                        {t('Impor CSV / Excel')}
+                      </button>
+                    )}
+                    <button className="btn-p" onClick={() => setForm({ k: tab })}>{t('Tambah')}</button>
+                  </div>
                 </div>
                 {fAset && fBaris && (
                   <RingkasanAset
@@ -744,6 +880,7 @@ export default function Home() {
                     t={t}
                     kurs={d.harga.kurs}
                     onTambahTrx={() => setFormTrx({ k: tab, aid: fAset.id })}
+                    onImporTrx={() => setImporModal({ k: tab, aid: fAset.id })}
                     onUbahTrx={tid => setFormTrx({ k: tab, aid: fAset.id, tid })}
                     onHapusTrx={tid => hapusTrx(tab, fAset.id, tid)}
                     onTambahTerima={() => setFormTerima({ k: tab, aid: fAset.id })}
@@ -772,8 +909,81 @@ export default function Home() {
             </div>
           )}
         </div>
-        {!kelasTab && <PanelFitur t={t} aktif={tab} onPilih={(id: FiturId) => { setFokus(null); setTab(id) }} buka={rail} onBuka={bukaRail} headerRef={headerRef} />}
+        {!kelasTab && (
+          <PanelFitur
+            t={t}
+            aktif={tab}
+            onPilih={(id: FiturId) => { setFokus(null); setTab(id) }}
+            buka={rail}
+            onBuka={bukaRail}
+            mobileBuka={mobileFitur}
+            onMobileBuka={setMobileFitur}
+            headerRef={headerRef}
+          />
+        )}
       </div>
+
+      {/* Navigasi Bawah Khusus Mobile / PWA */}
+      <nav className="no-print fixed inset-x-0 bottom-0 z-20 flex h-14 items-center justify-around border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-950/95 md:hidden">
+        <button
+          type="button"
+          onClick={() => { setTab('ringkasan'); setFokus(null); setMobileFitur(false) }}
+          className={`flex flex-1 flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-medium ${
+            tab === 'ringkasan' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500'
+          }`}
+        >
+          <span className="text-base leading-none">📊</span>
+          <span>{t('Ringkasan')}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => { setFokus(null); setMobileFitur(false); if (!kelasTab) pilih(kelasAkhir) }}
+          className={`flex flex-1 flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-medium ${
+            kelasTab ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500'
+          }`}
+        >
+          <span className="text-base leading-none">💼</span>
+          <span>{t('Investasi')}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileFitur(true)}
+          className={`flex flex-1 flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-medium ${
+            !kelasTab && tab !== 'ringkasan' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500'
+          }`}
+        >
+          <span className="text-base leading-none">🧰</span>
+          <span>{t('Fitur & alat')}</span>
+        </button>
+      </nav>
+
+      {imporModal && (
+        <ModalImporTrx
+          d={d}
+          kelasAwal={imporModal.k}
+          asetTarget={imporModal.k && imporModal.aid ? { k: imporModal.k, id: imporModal.aid } : undefined}
+          t={t}
+          onImpor={simpanImporMassal}
+          onClose={() => setImporModal(null)}
+        />
+      )}
+
+      {cetakPdf && (
+        <LaporanPdf
+          d={d}
+          rows={rows}
+          seri={seriPenuh}
+          total={total}
+          modal={modal}
+          hasil={hasil}
+          terimaTotal={terimaTotal}
+          realisasiTotal={realisasiTotal}
+          namaUser={sapaan}
+          M={M}
+          t={t}
+          onClose={() => setCetakPdf(false)}
+        />
+      )}
 
       {kodeModal && (
         <ModalKode
@@ -816,9 +1026,9 @@ export default function Home() {
       })()}
       {form && <Form t={t} k={form.k} awal={form.id ? (d[form.k] as any[]).find(a => a.id === form.id) : undefined} onSave={simpanAset} onClose={() => setForm(null)} />}
       <Ticker saham={sahamTick} us={usTick} mata={mataTick} t={t} />
-      <footer className="mt-10 text-center text-xs text-slate-500">
+      <footer className="no-print mt-10 text-center text-xs text-slate-500">
         {t('Harga bukan saran investasi dan bisa tertunda. Saham ±10-15 menit, NAV reksadana hanya diperbarui harian.')}
-        <p className="mt-2 font-medium">Buat Masa Depan™ · {KREDIT} · © {new Date().getFullYear()} Dani</p>
+        <p className="mt-2 font-medium">Buat Masa Depan™ · Created by Dani · © {new Date().getFullYear()} Dani</p>
       </footer>
     </div>
   )
