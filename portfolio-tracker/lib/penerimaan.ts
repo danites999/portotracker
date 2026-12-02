@@ -1,35 +1,22 @@
-// Penerimaan tunai dari aset: dividen, kupon, sewa, dsb. Dicatat per aset dan dijumlahkan ke "total hasil".
-// Deposito sengaja tidak ikut: bunganya sudah dihitung harian di dalam nilai deposito (akan terhitung dua kali).
-import { Kelas, Aset, Terima, AsetCrypto } from './types'
+import { Kelas, Terima } from './types'
 
-export type { Terima }
-export const BISA_TERIMA: Kelas[] = ['saham', 'ussaham', 'reksa', 'crypto', 'properti']
-export const JENIS_TERIMA: Record<string, string[]> = {
-  saham: ['Dividen'],
-  ussaham: ['Dividen'],
-  reksa: ['Dividen', 'Kupon'],
-  crypto: ['Staking', 'Lainnya'],
-  properti: ['Sewa', 'Lainnya'],
+const KELAS_TERIMA: Kelas[] = ['saham', 'ussaham', 'reksa', 'crypto', 'properti', 'deposito']
+
+export function punyaTerima(k: Kelas): boolean {
+  return KELAS_TERIMA.includes(k)
 }
-export const punyaTerima = (k: Kelas) => BISA_TERIMA.includes(k)
-export const mataTerima = (k: Kelas, a: Aset) =>
-  k === 'ussaham' || (k === 'crypto' && (a as AsetCrypto).mata === 'USD') ? 'USD' : 'IDR'
-export const daftarTerima = (a: Aset): Terima[] =>
-  [...(Array.isArray(a.penerimaan) ? a.penerimaan : [])].sort((x, y) =>
-    x.tanggal < y.tanggal ? 1 : x.tanggal > y.tanggal ? -1 : 0,
-  )
-export const totalTerima = (a: Aset) =>
-  (Array.isArray(a.penerimaan) ? a.penerimaan : []).reduce((s: number, x: Terima) => s + (Number(x.jumlah) || 0), 0)
 
-export function penerimaanHarian(d: Record<string, any>, kurs: number): Record<string, number> {
-  const out: Record<string, number> = {}
-  BISA_TERIMA.forEach(k =>
-    (d[k] || []).forEach((a: Aset) => {
-      const f = mataTerima(k, a) === 'USD' ? kurs : 1
-      ;(Array.isArray(a.penerimaan) ? a.penerimaan : []).forEach((x: Terima) => {
-        out[x.tanggal] = (out[x.tanggal] || 0) + (Number(x.jumlah) || 0) * f
-      })
-    }),
-  )
-  return out
+export function mataTerima(k: Kelas, a: any): 'IDR' | 'USD' {
+  if (k === 'ussaham') return 'USD'
+  if (k === 'crypto' && a?.mata === 'USD') return 'USD'
+  return 'IDR'
+}
+
+export function daftarTerima(a: any): Terima[] {
+  if (!Array.isArray(a?.terima)) return []
+  return [...a.terima].sort((x, y) => String(y.tanggal).localeCompare(String(x.tanggal)))
+}
+
+export function totalTerima(a: any): number {
+  return daftarTerima(a).reduce((acc, x) => acc + (Number(x.jumlah) || 0), 0)
 }
