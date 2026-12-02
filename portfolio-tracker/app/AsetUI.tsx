@@ -8,6 +8,7 @@ import { punyaTrx, daftarTrx, ringkasTrx } from '@/lib/transaksi'
 import { punyaTerima, mataTerima, daftarTerima, totalTerima } from '@/lib/penerimaan'
 import { Cache, seriAset, kunciSeri, dariApi, hariIni, selisihHari, ringkas } from '@/lib/seri'
 import { WARNA, labelJumlah } from './FormAset'
+import { InputAngka, parseAngka } from './InputAngka'
 
 const card = 'rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-slate-900/[0.02] transition-all duration-200 dark:border-slate-800/80 dark:bg-slate-900'
 const pct = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`
@@ -102,8 +103,8 @@ function SimulasiAverage({
   }, [k, a, r.kini, usd, rateUsd])
 
   const hargaBeliSim = useMemo(() => {
-    const num = Number(inputHarga)
-    return isFinite(num) && num > 0 ? num : hargaPasarAsli
+    const num = parseAngka(inputHarga)
+    return num > 0 ? num : hargaPasarAsli
   }, [inputHarga, hargaPasarAsli])
 
   const formatNative = (n: number) =>
@@ -115,7 +116,7 @@ function SimulasiAverage({
     if (!(qtyUnit > 0) || !(avgSaatIni > 0) || !(hargaBeliSim > 0)) return null
 
     if (mode === 'jumlah') {
-      const qIn = Math.max(0, Number(inputQty) || 0)
+      const qIn = Math.max(0, parseAngka(inputQty))
       const tambahUnit = k === 'saham' && satuanSaham === 'Lot' ? qIn * 100 : qIn
       const danaTambahan = tambahUnit * hargaBeliSim
       const totalUnitBaru = qtyUnit + tambahUnit
@@ -141,8 +142,7 @@ function SimulasiAverage({
       }
     }
 
-    // Mode Target Average Price
-    const tgt = Number(targetAvg) || 0
+    const tgt = parseAngka(targetAvg)
     if (!(tgt > 0)) {
       return {
         valid: false,
@@ -241,7 +241,6 @@ function SimulasiAverage({
 
       {buka && (
         <div className="animate-expand-card mt-3.5 space-y-3 border-t border-slate-200/80 pt-3.5 dark:border-slate-700/70">
-          {/* Switch Mode */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="inline-flex rounded-xl bg-slate-200/80 p-1 dark:bg-slate-900">
               <button
@@ -293,16 +292,12 @@ function SimulasiAverage({
             )}
           </div>
 
-          {/* Input Parameter */}
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="block text-xs">
               <span className="mb-1 block text-slate-500">
-                Harga Beli Rencana ({usd ? 'USD' : 'IDR'})
+                Harga Beli Rencana · {usd ? 'USD' : 'IDR'}
               </span>
-              <input
-                type="number"
-                step="any"
-                min="0"
+              <InputAngka
                 value={inputHarga}
                 onChange={e => setInputHarga(e.target.value)}
               />
@@ -312,12 +307,9 @@ function SimulasiAverage({
               <>
                 <label className="block text-xs">
                   <span className="mb-1 block text-slate-500">
-                    Rencana Tambah ({k === 'saham' ? satuanSaham : 'Unit'})
+                    Rencana Tambah · {k === 'saham' ? satuanSaham : 'Unit'}
                   </span>
-                  <input
-                    type="number"
-                    step="any"
-                    min="0"
+                  <InputAngka
                     value={inputQty}
                     onChange={e => setInputQty(e.target.value)}
                   />
@@ -330,7 +322,7 @@ function SimulasiAverage({
                       value={satuanSaham}
                       onChange={e => setSatuanSaham(e.target.value as 'Lot' | 'Lembar')}
                     >
-                      <option value="Lot">Lot (100 lembar)</option>
+                      <option value="Lot">Lot · 100 lembar</option>
                       <option value="Lembar">Lembar</option>
                     </select>
                   </label>
@@ -339,12 +331,9 @@ function SimulasiAverage({
             ) : (
               <label className="block text-xs sm:col-span-2">
                 <span className="mb-1 block text-slate-500">
-                  Target Harga Rata-rata Baru ({usd ? 'USD' : 'IDR'})
+                  Target Harga Rata-rata Baru · {usd ? 'USD' : 'IDR'}
                 </span>
-                <input
-                  type="number"
-                  step="any"
-                  min="0"
+                <InputAngka
                   placeholder={`Saat ini: ${formatNative(avgSaatIni)}`}
                   value={targetAvg}
                   onChange={e => setTargetAvg(e.target.value)}
@@ -353,7 +342,6 @@ function SimulasiAverage({
             )}
           </div>
 
-          {/* Hasil Simulasi */}
           {hasilSim?.pesanTarget && (
             <p className="rounded-xl bg-amber-100/80 p-2.5 text-xs text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
               {hasilSim.pesanTarget}
@@ -365,7 +353,7 @@ function SimulasiAverage({
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <div className="rounded-xl bg-white p-2.5 dark:bg-slate-900">
                   <p className="text-[11px] text-slate-500">
-                    {hasilSim.selisihAvg <= 0 ? 'Avg Baru (Down)' : 'Avg Baru (Up)'}
+                    {hasilSim.selisihAvg <= 0 ? 'Avg Baru · Down' : 'Avg Baru · Up'}
                   </p>
                   <p className="mt-0.5 text-sm font-bold tabular-nums">{formatNative(hasilSim.avgBaru)}</p>
                   <p className={`text-[11px] font-medium tabular-nums ${hasilSim.selisihAvg <= 0 ? 'text-emerald-600' : 'text-amber-600'}`}>
@@ -486,7 +474,7 @@ export function RiwayatBeli({ k, a, M, t, onTambah, onImpor, onUbah, onHapus }: 
               <td className={`${td} tabular-nums`}>
                 {rt.jumlah > 0 ? (
                   <>
-                    {uang(rt.rata)} <span className="text-xs font-normal text-slate-500">({t('rata-rata')})</span>
+                    {uang(rt.rata)} <span className="text-xs font-normal text-slate-500">· {t('rata-rata')}</span>
                   </>
                 ) : (
                   '-'
@@ -641,7 +629,7 @@ export function RingkasanAset({ k, a, r, cache, M, t, kurs, saldoKasIdr, onClose
     >
       <h2 className="mb-3 font-semibold">{t('Ringkasan')} {r.nama}</h2>
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        {stat(t('Tanggal beli'), a.tanggal ? `${tgl(a.tanggal)} (${lama} ${t('hari')})` : '-')}
+        {stat(t('Tanggal beli'), a.tanggal ? `${tgl(a.tanggal)} · ${lama} ${t('hari')}` : '-')}
         {stat(t('Harga beli'), r.beli != null ? M(r.beli) : '-')}
         {stat(t('Harga hari ini'), r.kini != null ? M(r.kini) : '-')}
         {stat(t('Perubahan harga'), ubah != null ? pct(ubah) : '-', ubah != null ? warna(ubah) : '')}
@@ -653,11 +641,10 @@ export function RingkasanAset({ k, a, r, cache, M, t, kurs, saldoKasIdr, onClose
         {stat(t('Total hasil'), M(pl), warna(pl))}
         {stat('%', pct(pp), warna(pl))}
         {punyaTerima(k) && terima > 0 && r.modal > 0 && stat(t('Yield penerimaan'), `${((terima / r.modal) * 100).toFixed(2)}%`)}
-        {hi && lo && stat(t('Tertinggi sejak beli'), `${M(hi.v)} (${tgl(hi.t)})`)}
-        {hi && lo && stat(t('Terendah sejak beli'), `${M(lo.v)} (${tgl(lo.t)})`)}
+        {hi && lo && stat(t('Tertinggi sejak beli'), `${M(hi.v)} · ${tgl(hi.t)}`)}
+        {hi && lo && stat(t('Terendah sejak beli'), `${M(lo.v)} · ${tgl(lo.t)}`)}
       </div>
 
-      {/* Kalkulator Simulasi Average Down & Average Up */}
       {punyaTrx(k) && (
         <SimulasiAverage
           k={k}
@@ -672,7 +659,7 @@ export function RingkasanAset({ k, a, r, cache, M, t, kurs, saldoKasIdr, onClose
 
       <div className="mt-4">
         {c === 'gagal' ? (
-          <p className={`${msg} !text-amber-600`}>{t('Riwayat harga tidak tersedia (sumber data gagal). Tekan Refresh untuk mencoba lagi.')}</p>
+          <p className={`${msg} !text-amber-600`}>{t('Riwayat harga tidak tersedia. Tekan Refresh untuk mencoba lagi.')}</p>
         ) : pasar && !c && !(k === 'emas' && (a as any).hargaManual > 0) ? (
           <p className={msg}>{t('Memuat riwayat harga…')}</p>
         ) : s && s.length > 1 ? (
@@ -786,7 +773,7 @@ export function Daftar({ rows, M, t, onEdit, onDel, fokus, onFokus, bisaBeli, on
             </div>
             <div className="mt-3 flex items-baseline justify-between">
               <p className="text-lg font-bold tabular-nums">{M(r.nilai)}</p>
-              <p className={`text-sm font-medium tabular-nums ${warna(pl(r))}`}>{M(pl(r))} ({pct(pp(r))})</p>
+              <p className={`text-sm font-medium tabular-nums ${warna(pl(r))}`}>{M(pl(r))} · {pct(pp(r))}</p>
             </div>
             {!!r.terima && <p className="text-xs text-slate-500">{t('termasuk penerimaan')} {M(r.terima)}</p>}
             {!!r.realisasi && <p className="text-xs text-slate-500">{t('terealisasi')} {M(r.realisasi)}</p>}
