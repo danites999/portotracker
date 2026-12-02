@@ -9,7 +9,7 @@ import { punyaTerima, mataTerima, daftarTerima, totalTerima } from '@/lib/peneri
 import { Cache, seriAset, kunciSeri, dariApi, hariIni, selisihHari, ringkas } from '@/lib/seri'
 import { WARNA, labelJumlah } from './FormAset'
 
-const card = 'rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900'
+const card = 'rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-slate-900/[0.02] dark:border-slate-800/80 dark:bg-slate-900'
 const pct = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`
 const warna = (n: number) => (n >= 0 ? 'text-emerald-600' : 'text-red-600')
 
@@ -32,8 +32,8 @@ export function Berita({ q, label, lang, t }: { q: string; label: string; lang: 
 
   const kosong = 'py-6 text-center text-sm text-slate-500'
   return (
-    <aside className={`${card} lg:sticky lg:top-40 lg:max-h-[calc(100vh-11rem)] lg:overflow-y-auto`}>
-      <h2 className="font-medium">{t('Berita hari ini')}</h2>
+    <aside className={`${card} lg:sticky lg:top-28 lg:max-h-[calc(100vh-8rem)] lg:overflow-y-auto`}>
+      <h2 className="font-semibold">{t('Berita hari ini')}</h2>
       <p className="mb-2 text-xs text-slate-500">{label}</p>
       {!st ? (
         <p className={kosong}>{t('Memuat berita…')}</p>
@@ -44,11 +44,13 @@ export function Berita({ q, label, lang, t }: { q: string; label: string; lang: 
       ) : (
         <>
           {st.rentang === '7d' && <p className="mb-2 text-xs text-amber-600">{t('Belum ada berita 24 jam terakhir, menampilkan 7 hari terakhir.')}</p>}
-          <ul className="divide-y divide-slate-200 dark:divide-slate-800">
+          <ul className="divide-y divide-slate-200/80 dark:divide-slate-800">
             {st.items.map((b, i) => (
-              <li key={i} className="py-2">
-                <a href={b.link} target="_blank" rel="noopener noreferrer" className="text-sm font-medium hover:underline">{b.judul}</a>
-                <p className="text-xs text-slate-500">{b.sumber}{b.waktu && ` · ${lalu(b.waktu, t)}`}</p>
+              <li key={i} className="py-2.5">
+                <a href={b.link} target="_blank" rel="noopener noreferrer" className="text-sm font-medium leading-snug hover:text-emerald-600 hover:underline dark:hover:text-emerald-400">
+                  {b.judul}
+                </a>
+                <p className="mt-0.5 text-xs text-slate-500">{b.sumber}{b.waktu && ` · ${lalu(b.waktu, t)}`}</p>
               </li>
             ))}
           </ul>
@@ -58,12 +60,13 @@ export function Berita({ q, label, lang, t }: { q: string; label: string; lang: 
   )
 }
 
-export function RiwayatBeli({ k, a, M, t, onTambah, onUbah, onHapus }: {
+export function RiwayatBeli({ k, a, M, t, onTambah, onImpor, onUbah, onHapus }: {
   k: Kelas
   a: Aset
   M: (n: number, asli?: boolean) => string
   t: (s: string) => string
   onTambah: () => void
+  onImpor: () => void
   onUbah: (id: string) => void
   onHapus: (id: string) => void
 }) {
@@ -74,18 +77,21 @@ export function RiwayatBeli({ k, a, M, t, onTambah, onUbah, onHapus }: {
   const usd = (k === 'crypto' && raw.mata === 'USD') || k === 'ussaham'
   const tgl = (x: string) => new Date(x + 'T00:00:00Z').toLocaleDateString(loc, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
   const uang = (n: number) => (usd ? `US$${n.toLocaleString(loc, { maximumFractionDigits: 2 })}` : M(n, true))
-  const td = 'px-2 py-1.5'
-  const th = 'px-2 py-1.5 font-medium'
+  const td = 'px-2.5 py-2'
+  const th = 'px-2.5 py-2 font-medium'
 
   return (
-    <div className="mt-5">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h3 className="text-sm font-medium">{t('Riwayat transaksi')}</h3>
-        <button className="btn-p" onClick={onTambah}>{t('Tambah transaksi')}</button>
+    <div className="mt-6">
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">{t('Riwayat transaksi')}</h3>
+        <div className="flex flex-wrap gap-2">
+          <button className="btn !text-xs" onClick={onImpor}>{t('Impor CSV / Excel')}</button>
+          <button className="btn-p !text-xs" onClick={onTambah}>{t('Tambah transaksi')}</button>
+        </div>
       </div>
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto rounded-xl border border-slate-200/80 dark:border-slate-800">
         <table className="w-full text-sm">
-          <thead className="text-left text-xs text-slate-500">
+          <thead className="bg-slate-50 text-left text-xs text-slate-500 dark:bg-slate-800/60">
             <tr>
               <th className={th}>{t('Tanggal beli')}</th>
               <th className={th}>{t('Jenis transaksi')}</th>
@@ -99,20 +105,20 @@ export function RiwayatBeli({ k, a, M, t, onTambah, onUbah, onHapus }: {
             {trx.map(x => {
               const jual = x.jenis === 'jual'
               return (
-                <tr key={x.id} className="border-t border-slate-200 dark:border-slate-800">
-                  <td className={`${td} whitespace-nowrap`}>{tgl(x.tanggal)}</td>
+                <tr key={x.id} className="border-t border-slate-200/80 dark:border-slate-800">
+                  <td className={`${td} whitespace-nowrap tabular-nums`}>{tgl(x.tanggal)}</td>
                   <td className={td}>
-                    <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${jual ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'}`}>
+                    <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${jual ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'}`}>
                       {t(jual ? 'Jual' : 'Beli')}
                     </span>
                   </td>
-                  <td className={td}>{labelJumlah(k, x.jumlah, raw, loc, t)}</td>
-                  <td className={td}>{uang(x.harga)}</td>
-                  <td className={td}>{uang(x.jumlah * x.harga)}</td>
+                  <td className={`${td} tabular-nums`}>{labelJumlah(k, x.jumlah, raw, loc, t)}</td>
+                  <td className={`${td} tabular-nums`}>{uang(x.harga)}</td>
+                  <td className={`${td} tabular-nums`}>{uang(x.jumlah * x.harga)}</td>
                   <td className={`${td} whitespace-nowrap text-right`}>
-                    <button className="mr-3 text-blue-600" onClick={() => onUbah(x.id)}>{t('Ubah')}</button>
+                    <button className="mr-3 text-blue-600 hover:underline" onClick={() => onUbah(x.id)}>{t('Ubah')}</button>
                     {trx.length > 1 && (
-                      <button className="text-red-600" onClick={() => confirm(t('Hapus transaksi ini?')) && onHapus(x.id)}>
+                      <button className="text-red-600 hover:underline" onClick={() => confirm(t('Hapus transaksi ini?')) && onHapus(x.id)}>
                         {t('Hapus')}
                       </button>
                     )}
@@ -121,11 +127,11 @@ export function RiwayatBeli({ k, a, M, t, onTambah, onUbah, onHapus }: {
               )
             })}
           </tbody>
-          <tfoot>
-            <tr className="border-t border-slate-300 font-medium dark:border-slate-700">
+          <tfoot className="bg-slate-50/70 dark:bg-slate-800/40">
+            <tr className="border-t border-slate-200 font-medium dark:border-slate-700">
               <td className={td} colSpan={2}>{t('Sisa kepemilikan')}</td>
-              <td className={td}>{labelJumlah(k, rt.jumlah, raw, loc, t)}</td>
-              <td className={td}>
+              <td className={`${td} tabular-nums`}>{labelJumlah(k, rt.jumlah, raw, loc, t)}</td>
+              <td className={`${td} tabular-nums`}>
                 {rt.jumlah > 0 ? (
                   <>
                     {uang(rt.rata)} <span className="text-xs font-normal text-slate-500">({t('rata-rata')})</span>
@@ -134,13 +140,12 @@ export function RiwayatBeli({ k, a, M, t, onTambah, onUbah, onHapus }: {
                   '-'
                 )}
               </td>
-              <td className={td}>{uang(rt.modal)}</td>
+              <td className={`${td} tabular-nums`}>{uang(rt.modal)}</td>
               <td />
             </tr>
           </tfoot>
         </table>
       </div>
-      {trx.length === 1 && <p className="mt-2 text-xs text-slate-500">{t('Beli lagi di tanggal lain? Tekan Tambah pembelian, harga rata-rata dihitung otomatis.')}</p>}
     </div>
   )
 }
@@ -160,21 +165,21 @@ export function RiwayatTerima({ k, a, M, t, onTambah, onUbah, onHapus }: {
   const total = totalTerima(a)
   const tgl = (x: string) => new Date(x + 'T00:00:00Z').toLocaleDateString(loc, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
   const uang = (n: number) => (usd ? `US$${n.toLocaleString(loc, { maximumFractionDigits: 2 })}` : M(n, true))
-  const td = 'px-2 py-1.5'
-  const th = 'px-2 py-1.5 font-medium'
+  const td = 'px-2.5 py-2'
+  const th = 'px-2.5 py-2 font-medium'
 
   return (
-    <div className="mt-5">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h3 className="text-sm font-medium">{t('Riwayat penerimaan')}</h3>
-        <button className="btn" onClick={onTambah}>{t('Catat penerimaan')}</button>
+    <div className="mt-6">
+      <div className="mb-2.5 flex items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">{t('Riwayat penerimaan')}</h3>
+        <button className="btn !text-xs" onClick={onTambah}>{t('Catat penerimaan')}</button>
       </div>
       {!l.length ? (
         <p className="text-xs text-slate-500">{t('Belum ada penerimaan. Catat dividen, kupon, atau sewa yang sudah kamu terima agar ikut dihitung di hasil investasi.')}</p>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto rounded-xl border border-slate-200/80 dark:border-slate-800">
           <table className="w-full text-sm">
-            <thead className="text-left text-xs text-slate-500">
+            <thead className="bg-slate-50 text-left text-xs text-slate-500 dark:bg-slate-800/60">
               <tr>
                 <th className={th}>{t('Tanggal diterima')}</th>
                 <th className={th}>{t('Jenis penerimaan')}</th>
@@ -184,21 +189,28 @@ export function RiwayatTerima({ k, a, M, t, onTambah, onUbah, onHapus }: {
             </thead>
             <tbody>
               {l.map(x => (
-                <tr key={x.id} className="border-t border-slate-200 dark:border-slate-800">
-                  <td className={`${td} whitespace-nowrap`}>{tgl(x.tanggal)}</td>
-                  <td className={td}>{t(x.jenis)}</td>
-                  <td className={td}>{uang(x.jumlah)}</td>
+                <tr key={x.id} className="border-t border-slate-200/80 dark:border-slate-800">
+                  <td className={`${td} whitespace-nowrap tabular-nums`}>{tgl(x.tanggal)}</td>
+                  <td className={td}>
+                    <span>{t(x.jenis)}</span>
+                    {x.perUnit && x.perUnit > 0 && (
+                      <span className="block text-xs text-slate-500 tabular-nums">
+                        {uang(x.perUnit)} {t('per lembar/unit')}{x.tglCatat ? ` · ${t('tgl catat')} ${tgl(x.tglCatat)}` : ''}
+                      </span>
+                    )}
+                  </td>
+                  <td className={`${td} tabular-nums font-medium`}>{uang(x.jumlah)}</td>
                   <td className={`${td} whitespace-nowrap text-right`}>
-                    <button className="mr-3 text-blue-600" onClick={() => onUbah(x.id)}>{t('Ubah')}</button>
-                    <button className="text-red-600" onClick={() => confirm(t('Hapus penerimaan ini?')) && onHapus(x.id)}>{t('Hapus')}</button>
+                    <button className="mr-3 text-blue-600 hover:underline" onClick={() => onUbah(x.id)}>{t('Ubah')}</button>
+                    <button className="text-red-600 hover:underline" onClick={() => confirm(t('Hapus penerimaan ini?')) && onHapus(x.id)}>{t('Hapus')}</button>
                   </td>
                 </tr>
               ))}
             </tbody>
-            <tfoot>
-              <tr className="border-t border-slate-300 font-medium dark:border-slate-700">
+            <tfoot className="bg-slate-50/70 dark:bg-slate-800/40">
+              <tr className="border-t border-slate-200 font-medium dark:border-slate-700">
                 <td className={td} colSpan={2}>{t('Total')}</td>
-                <td className={td}>{uang(total)}</td>
+                <td className={`${td} tabular-nums`}>{uang(total)}</td>
                 <td />
               </tr>
             </tfoot>
@@ -209,7 +221,7 @@ export function RiwayatTerima({ k, a, M, t, onTambah, onUbah, onHapus }: {
   )
 }
 
-export function RingkasanAset({ k, a, r, cache, M, t, kurs, onTambahTrx, onUbahTrx, onHapusTrx, onTambahTerima, onUbahTerima, onHapusTerima }: {
+export function RingkasanAset({ k, a, r, cache, M, t, kurs, onTambahTrx, onImporTrx, onUbahTrx, onHapusTrx, onTambahTerima, onUbahTerima, onHapusTerima }: {
   k: Kelas
   a: Aset
   r: Baris
@@ -218,6 +230,7 @@ export function RingkasanAset({ k, a, r, cache, M, t, kurs, onTambahTrx, onUbahT
   t: (s: string) => string
   kurs: number
   onTambahTrx: () => void
+  onImporTrx: () => void
   onUbahTrx: (id: string) => void
   onHapusTrx: (id: string) => void
   onTambahTerima: () => void
@@ -243,17 +256,17 @@ export function RingkasanAset({ k, a, r, cache, M, t, kurs, onTambahTrx, onUbahT
   const ref = r.beli ?? r.modal
   const wr = WARNA[k]
   const stat = (l: string, v: string, cls = '') => (
-    <div key={l}>
-      <p className="text-xs text-slate-500">{l}</p>
-      <p className={`text-sm font-medium ${cls}`}>{v}</p>
+    <div key={l} className="rounded-xl bg-slate-50/80 p-2.5 dark:bg-slate-800/40">
+      <p className="text-[11px] text-slate-500">{l}</p>
+      <p className={`mt-0.5 text-sm font-semibold tabular-nums ${cls}`}>{v}</p>
     </div>
   )
   const msg = 'py-8 text-center text-sm text-slate-500'
 
   return (
     <div className={card}>
-      <h2 className="mb-3 font-medium">{t('Ringkasan')} {r.nama}</h2>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <h2 className="mb-3 font-semibold">{t('Ringkasan')} {r.nama}</h2>
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         {stat(t('Tanggal beli'), a.tanggal ? `${tgl(a.tanggal)} (${lama} ${t('hari')})` : '-')}
         {stat(t('Harga beli'), r.beli != null ? M(r.beli) : '-')}
         {stat(t('Harga hari ini'), r.kini != null ? M(r.kini) : '-')}
@@ -279,14 +292,14 @@ export function RingkasanAset({ k, a, r, cache, M, t, kurs, onTambahTrx, onUbahT
             <p className="mb-1 text-xs text-slate-500">
               {t(k === 'properti' || k === 'deposito' ? 'Nilai sejak tanggal beli' : 'Harga per satuan sejak tanggal beli')} · {t('Garis putus-putus = harga beli')}
             </p>
-            <div className="h-56">
+            <div className="h-52">
               <ResponsiveContainer>
                 <AreaChart data={ringkas(s, 300)}>
                   <XAxis dataKey="t" tick={{ fontSize: 11 }} tickFormatter={tick} minTickGap={40} />
                   <YAxis hide domain={['auto', 'auto']} />
                   <Tooltip formatter={(v: number) => M(v)} labelFormatter={(x: string) => tgl(x)} />
                   <ReferenceLine y={ref} stroke="#94a3b8" strokeDasharray="4 4" ifOverflow="extendDomain" />
-                  <Area dataKey="v" type="monotone" stroke={wr} fill={wr + '33'} />
+                  <Area dataKey="v" type="monotone" stroke={wr} strokeWidth={2} fill={wr + '26'} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
@@ -301,7 +314,18 @@ export function RingkasanAset({ k, a, r, cache, M, t, kurs, onTambahTrx, onUbahT
       {k === 'ussaham' && !(a as any).kursBeli && (
         <p className="mt-2 text-xs text-slate-500">{t('Nilai dalam USD dikonversi dengan kurs hari ini, jadi selisih kurs tidak ikut dihitung.')}</p>
       )}
-      {punyaTrx(k) && <RiwayatBeli k={k} a={a} M={M} t={t} onTambah={onTambahTrx} onUbah={onUbahTrx} onHapus={onHapusTrx} />}
+      {punyaTrx(k) && (
+        <RiwayatBeli
+          k={k}
+          a={a}
+          M={M}
+          t={t}
+          onTambah={onTambahTrx}
+          onImpor={onImporTrx}
+          onUbah={onUbahTrx}
+          onHapus={onHapusTrx}
+        />
+      )}
       {punyaTerima(k) && <RiwayatTerima k={k} a={a} M={M} t={t} onTambah={onTambahTerima} onUbah={onUbahTerima} onHapus={onHapusTerima} />}
     </div>
   )
@@ -319,20 +343,26 @@ export function Daftar({ rows, M, t, onEdit, onDel, fokus, onFokus, bisaBeli, on
   onBeli: (id: string) => void
 }) {
   if (!rows.length) {
-    return <p className="py-10 text-center text-sm text-slate-500">{t('Belum ada aset di sini. Tekan Tambah untuk memasukkan yang pertama.')}</p>
+    return <p className="py-12 text-center text-sm text-slate-500">{t('Belum ada aset di sini. Tekan Tambah untuk memasukkan yang pertama.')}</p>
   }
   const pl = (r: Baris) => r.nilai - r.modal + (r.terima || 0) + (r.realisasi || 0)
   const pp = (r: Baris) => (r.modal ? (pl(r) / r.modal) * 100 : 0)
   const Aksi = ({ id }: { id: string }) => (
-    <span className="flex flex-wrap justify-end gap-x-3 text-sm">
-      <button className="text-emerald-700 dark:text-emerald-500" onClick={() => onFokus(id)}>{fokus === id ? t('Tutup') : t('Ringkasan')}</button>
-      {bisaBeli && <button className="text-slate-700 dark:text-slate-300" onClick={() => onBeli(id)}>{t('Beli lagi')}</button>}
-      <button className="text-blue-600" onClick={() => onEdit(id)}>{t('Ubah')}</button>
-      <button className="text-red-600" onClick={() => confirm(t('Hapus aset ini?')) && onDel(id)}>{t('Hapus')}</button>
+    <span className="flex flex-wrap justify-end gap-x-3 gap-y-1 text-xs font-medium">
+      <button className="text-emerald-700 hover:underline dark:text-emerald-400" onClick={() => onFokus(id)}>
+        {fokus === id ? t('Tutup') : t('Ringkasan')}
+      </button>
+      {bisaBeli && (
+        <button className="text-slate-700 hover:underline dark:text-slate-300" onClick={() => onBeli(id)}>
+          {t('Transaksi')}
+        </button>
+      )}
+      <button className="text-blue-600 hover:underline" onClick={() => onEdit(id)}>{t('Ubah')}</button>
+      <button className="text-red-600 hover:underline" onClick={() => confirm(t('Hapus aset ini?')) && onDel(id)}>{t('Hapus')}</button>
     </span>
   )
   const Info = ({ r }: { r: Baris }) => (
-    <p className={`text-xs ${r.warn ? 'text-amber-600' : 'text-slate-500'}`}>
+    <p className={`mt-0.5 text-xs ${r.warn ? 'text-amber-600' : 'text-slate-500'}`}>
       {r.info}{r.est != null && ` · ${t('Estimasi saat jatuh tempo')} ${M(r.est)}`}
     </p>
   )
@@ -342,50 +372,55 @@ export function Daftar({ rows, M, t, onEdit, onDel, fokus, onFokus, bisaBeli, on
       <div className="space-y-3 md:hidden">
         {rows.map(r => (
           <div key={r.id} className={`${card}${fokus === r.id ? ' ring-2 ring-emerald-600' : ''}`}>
-            <div className="flex justify-between">
+            <div className="flex items-start justify-between gap-2">
               <div>
                 <p className="font-semibold">{r.nama}</p>
                 <p className="text-xs text-slate-500">{r.sub}</p>
               </div>
               <Aksi id={r.id} />
             </div>
-            <p className="mt-2 text-xl font-semibold">{M(r.nilai)}</p>
-            <p className={`text-sm ${warna(pl(r))}`}>{M(pl(r))} ({pct(pp(r))})</p>
+            <div className="mt-3 flex items-baseline justify-between">
+              <p className="text-lg font-bold tabular-nums">{M(r.nilai)}</p>
+              <p className={`text-sm font-medium tabular-nums ${warna(pl(r))}`}>{M(pl(r))} ({pct(pp(r))})</p>
+            </div>
             {!!r.terima && <p className="text-xs text-slate-500">{t('termasuk penerimaan')} {M(r.terima)}</p>}
             {!!r.realisasi && <p className="text-xs text-slate-500">{t('terealisasi')} {M(r.realisasi)}</p>}
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1.5 text-xs text-slate-500 tabular-nums">
               {t('Modal')} {M(r.modal)}{r.beli != null && ` · ${t('Beli')} ${M(r.beli)}`}{r.kini != null && ` · ${t('Kini')} ${M(r.kini)}`}
             </p>
             <Info r={r} />
           </div>
         ))}
       </div>
-      <table className={`hidden w-full text-sm md:table ${card} !p-0 overflow-hidden`}>
-        <thead className="bg-slate-100 text-left text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-          <tr>{['Aset', 'Harga beli', 'Harga kini', 'Modal', 'Nilai', 'Untung/rugi', ''].map(h => <th key={h} className="px-3 py-2 font-medium">{t(h)}</th>)}</tr>
-        </thead>
-        <tbody>
-          {rows.map(r => (
-            <tr key={r.id} className={`border-t border-slate-200 align-top dark:border-slate-800${fokus === r.id ? ' bg-emerald-50 dark:bg-emerald-950/30' : ''}`}>
-              <td className="px-3 py-2">
-                <p className="font-semibold">{r.nama}</p>
-                <p className="text-xs text-slate-500">{r.sub}</p>
-                <Info r={r} />
-              </td>
-              <td className="px-3 py-2">{r.beli != null ? M(r.beli) : '-'}</td>
-              <td className="px-3 py-2">{r.kini != null ? M(r.kini) : '-'}</td>
-              <td className="px-3 py-2">{M(r.modal)}</td>
-              <td className="px-3 py-2 font-medium">{M(r.nilai)}</td>
-              <td className={`px-3 py-2 ${warna(pl(r))}`}>
-                {M(pl(r))}<br />{pct(pp(r))}
-                {!!r.terima && <span className="block text-xs text-slate-500">{t('termasuk penerimaan')} {M(r.terima)}</span>}
-                {!!r.realisasi && <span className="block text-xs text-slate-500">{t('terealisasi')} {M(r.realisasi)}</span>}
-              </td>
-              <td className="px-3 py-2"><Aksi id={r.id} /></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className={`hidden md:block ${card} !p-0 overflow-hidden`}>
+        <table className="w-full text-sm">
+          <thead className="bg-slate-50 text-left text-xs text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
+            <tr>{['Aset', 'Harga beli', 'Harga kini', 'Modal', 'Nilai', 'Untung/rugi', ''].map(h => <th key={h} className="px-3.5 py-2.5 font-medium">{t(h)}</th>)}</tr>
+          </thead>
+          <tbody>
+            {rows.map(r => (
+              <tr key={r.id} className={`border-t border-slate-200/80 align-top dark:border-slate-800${fokus === r.id ? ' bg-emerald-50/70 dark:bg-emerald-950/30' : ' hover:bg-slate-50/60 dark:hover:bg-slate-800/30'}`}>
+                <td className="px-3.5 py-3">
+                  <p className="font-semibold">{r.nama}</p>
+                  <p className="text-xs text-slate-500">{r.sub}</p>
+                  <Info r={r} />
+                </td>
+                <td className="px-3.5 py-3 tabular-nums">{r.beli != null ? M(r.beli) : '-'}</td>
+                <td className="px-3.5 py-3 tabular-nums">{r.kini != null ? M(r.kini) : '-'}</td>
+                <td className="px-3.5 py-3 tabular-nums">{M(r.modal)}</td>
+                <td className="px-3.5 py-3 font-semibold tabular-nums">{M(r.nilai)}</td>
+                <td className={`px-3.5 py-3 tabular-nums ${warna(pl(r))}`}>
+                  <span className="font-medium">{M(pl(r))}</span>
+                  <span className="block text-xs">{pct(pp(r))}</span>
+                  {!!r.terima && <span className="block text-[11px] text-slate-500">{t('termasuk penerimaan')} {M(r.terima)}</span>}
+                  {!!r.realisasi && <span className="block text-[11px] text-slate-500">{t('terealisasi')} {M(r.realisasi)}</span>}
+                </td>
+                <td className="px-3.5 py-3"><Aksi id={r.id} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   )
 }
