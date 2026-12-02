@@ -1,32 +1,37 @@
-import { NextResponse } from 'next/server'
-import { fetchYahoo, batasi } from '@/lib/yahoo'
+import { NextRequest, NextResponse } from 'next/server'
+import { yahooQuote, yahooSeries } from '@/lib/yahoo'
 
-export async function GET(req: Request) {
-  const kode = Array.from(
+export const dynamic = 'force-dynamic'
+
+export async function GET(req: NextRequest) {
+  const sp = req.nextUrl.searchParams
+  const raw = sp.get('kode') || sp.get('symbols') || ''
+  const denganSeri = sp.get('seri') === '1'
+
+  const daftar = Array.from(
     new Set(
-      (new URL(req.url).searchParams.get('kode') || '')
+      raw
         .split(',')
-        .map(s => s.trim().toUpperCase())
-        .filter(k => /^[A-Z0-9]{2,6}$/.test(k)),
+        .map(s => s.trim().toUpperCase().replace(/\.JK$/i, ''))
+        .filter(Boolean),
     ),
-  ).slice(0, 30)
+  )
 
   const harga: Record<string, number> = {}
-  const gagal: string[] = []
+  const seri: Record<string, { points: { t: string; v: number }[] }> = {}
 
-  await batasi(kode, async k => {
-    try {
-      const j = await fetchYahoo(`/v8/finance/chart/${k}.JK?interval=1d&range=1d`, 120)
-      const p = j?.chart?.result?.[0]?.meta?.regularMarketPrice
-      if (typeof p !== 'number') throw 0
-      harga[k] = p
-    } catch {
-      gagal.push(k)
-    }
-  })
+  await Promise.all(
+    daftar.map(async kd => {
+      const symbol = `${kd}.JK`
+      const p = await yahooQuote(symbol)
+      if (p > 0) harga[kd] = p
 
-  return NextResponse.json(
-    { harga, gagal, waktu: new Date().toISOString() },
-    { headers: { 'Cache-Control': 's-maxage=60, stale-while-revalidate=120' } },
+      if (denganSeri) {
+        const pts = await yahooSeries(symbol, '2y')
+        if (pts.length > 0) seri[kd] = { points: pts }
+      }
+    }),
   )
+
+  return NextResponse.json({ harga, seri })
 }
