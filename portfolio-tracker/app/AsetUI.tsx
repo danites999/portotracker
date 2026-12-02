@@ -9,7 +9,7 @@ import { punyaTerima, mataTerima, daftarTerima, totalTerima } from '@/lib/peneri
 import { Cache, seriAset, kunciSeri, dariApi, hariIni, selisihHari, ringkas } from '@/lib/seri'
 import { WARNA, labelJumlah } from './FormAset'
 
-const card = 'rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-slate-900/[0.02] dark:border-slate-800/80 dark:bg-slate-900'
+const card = 'rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-slate-900/[0.02] transition-all duration-200 dark:border-slate-800/80 dark:bg-slate-900'
 const pct = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`
 const warna = (n: number) => (n >= 0 ? 'text-emerald-600' : 'text-red-600')
 
@@ -47,7 +47,7 @@ export function Berita({ q, label, lang, t }: { q: string; label: string; lang: 
           <ul className="divide-y divide-slate-200/80 dark:divide-slate-800">
             {st.items.map((b, i) => (
               <li key={i} className="py-2.5">
-                <a href={b.link} target="_blank" rel="noopener noreferrer" className="text-sm font-medium leading-snug hover:text-emerald-600 hover:underline dark:hover:text-emerald-400">
+                <a href={b.link} target="_blank" rel="noopener noreferrer" className="text-sm font-medium leading-snug transition-colors duration-150 hover:text-emerald-600 hover:underline dark:hover:text-emerald-400">
                   {b.judul}
                 </a>
                 <p className="mt-0.5 text-xs text-slate-500">{b.sumber}{b.waktu && ` · ${lalu(b.waktu, t)}`}</p>
@@ -105,7 +105,7 @@ export function RiwayatBeli({ k, a, M, t, onTambah, onImpor, onUbah, onHapus }: 
             {trx.map(x => {
               const jual = x.jenis === 'jual'
               return (
-                <tr key={x.id} className="border-t border-slate-200/80 dark:border-slate-800">
+                <tr key={x.id} className="border-t border-slate-200/80 transition-colors hover:bg-slate-50/70 dark:border-slate-800 dark:hover:bg-slate-800/30">
                   <td className={`${td} whitespace-nowrap tabular-nums`}>{tgl(x.tanggal)}</td>
                   <td className={td}>
                     <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${jual ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'}`}>
@@ -197,7 +197,7 @@ export function RiwayatTerima({ k, a, M, t, onTambah, onUbah, onHapus }: {
             </thead>
             <tbody>
               {l.map(x => (
-                <tr key={x.id} className="border-t border-slate-200/80 dark:border-slate-800">
+                <tr key={x.id} className="border-t border-slate-200/80 transition-colors hover:bg-slate-50/70 dark:border-slate-800 dark:hover:bg-slate-800/30">
                   <td className={`${td} whitespace-nowrap tabular-nums`}>{tgl(x.tanggal)}</td>
                   <td className={td}>
                     <span>{t(x.jenis)}</span>
@@ -265,7 +265,7 @@ export function RingkasanAset({ k, a, r, cache, M, t, kurs, onClose, onTambahTrx
   const ref = r.beli ?? r.modal
   const wr = WARNA[k]
   const stat = (l: string, v: string, cls = '') => (
-    <div key={l} className="rounded-xl bg-slate-50/80 p-2.5 dark:bg-slate-800/40">
+    <div key={l} className="rounded-xl bg-slate-50/80 p-2.5 transition-colors hover:bg-slate-100/80 dark:bg-slate-800/40 dark:hover:bg-slate-800/70">
       <p className="text-[11px] text-slate-500">{l}</p>
       <p className={`mt-0.5 text-sm font-semibold tabular-nums ${cls}`}>{v}</p>
     </div>
@@ -284,7 +284,7 @@ export function RingkasanAset({ k, a, r, cache, M, t, kurs, onClose, onTambahTrx
           onClose()
         }
       }}
-      className={`${card}${onClose ? ' cursor-pointer transition hover:border-slate-300 dark:hover:border-slate-700' : ''}`}
+      className={`animate-expand-card ${card}${onClose ? ' cursor-pointer hover:border-slate-300 hover:shadow-md dark:hover:border-slate-700' : ''}`}
     >
       <h2 className="mb-3 font-semibold">{t('Ringkasan')} {r.nama}</h2>
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
@@ -375,7 +375,7 @@ export function Daftar({ rows, M, t, onEdit, onDel, fokus, onFokus, bisaBeli, on
       onKeyDown={e => e.stopPropagation()}
     >
       {bisaBeli && (
-        <button className="text-slate-700 hover:underline dark:text-slate-300" onClick={() => onBeli(id)}>
+        <button className="text-slate-700 transition-colors hover:text-slate-950 hover:underline dark:text-slate-300 dark:hover:text-white" onClick={() => onBeli(id)}>
           {t('Transaksi')}
         </button>
       )}
@@ -408,7 +408,7 @@ export function Daftar({ rows, M, t, onEdit, onDel, fokus, onFokus, bisaBeli, on
                 if (fokus !== r.id) onFokus(r.id)
               }
             }}
-            className={`${card} transition${fokus === r.id ? ' ring-2 ring-emerald-600' : ' cursor-pointer hover:border-emerald-500/50 active:scale-[0.995]'}`}
+            className={`${card}${fokus === r.id ? ' ring-2 ring-emerald-600 shadow-md' : ' cursor-pointer hover:-translate-y-0.5 hover:border-emerald-500/50 hover:shadow-md active:translate-y-0 active:scale-[0.99]'}`}
           >
             <div className="flex items-start justify-between gap-2">
               <div>
@@ -451,7 +451,7 @@ export function Daftar({ rows, M, t, onEdit, onDel, fokus, onFokus, bisaBeli, on
                     if (fokus !== r.id) onFokus(r.id)
                   }
                 }}
-                className={`border-t border-slate-200/80 align-top transition dark:border-slate-800${fokus === r.id ? ' bg-emerald-50/70 dark:bg-emerald-950/30' : ' cursor-pointer hover:bg-slate-50/60 dark:hover:bg-slate-800/30'}`}
+                className={`border-t border-slate-200/80 align-top transition-colors duration-150 dark:border-slate-800${fokus === r.id ? ' bg-emerald-50/70 dark:bg-emerald-950/30' : ' cursor-pointer hover:bg-slate-50/80 dark:hover:bg-slate-800/40'}`}
               >
                 <td className="px-3.5 py-3">
                   <p className="font-semibold">{r.nama}</p>
