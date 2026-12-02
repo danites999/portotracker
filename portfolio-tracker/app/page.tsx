@@ -909,7 +909,7 @@ export default function Home() {
             </div>
           )}
         </div>
-        {!kelasTab && (
+        <div className={kelasTab ? 'lg:hidden' : 'contents'}>
           <PanelFitur
             t={t}
             aktif={tab}
@@ -920,7 +920,7 @@ export default function Home() {
             onMobileBuka={setMobileFitur}
             headerRef={headerRef}
           />
-        )}
+        </div>
       </div>
 
       {/* Navigasi Bawah Khusus Mobile / PWA */}
