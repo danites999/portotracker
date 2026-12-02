@@ -1,25 +1,89 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-body { @apply bg-stone-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100; font-family: var(--font-jakarta), system-ui, -apple-system, 'Segoe UI', sans-serif; }
-input, select { @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900; }
-.btn { @apply rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700; }
-.btn-p { @apply rounded-lg bg-emerald-700 px-3 py-1.5 text-sm font-medium text-white; }
 
-/* Garis grafik pada halaman awal digambar sekali saat halaman dibuka */
-.garis-gambar { stroke-dasharray: 1; stroke-dashoffset: 1; animation: gambar-garis 1.8s cubic-bezier(.4, 0, .2, 1) .3s forwards; }
-@keyframes gambar-garis { to { stroke-dashoffset: 0; } }
-@media (prefers-reduced-motion: reduce) { .garis-gambar { animation: none; stroke-dashoffset: 0; } }
+@layer base {
+  html {
+    font-family: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
 
-/* Running text harga pasar (Ticker): bergeser pelan, berhenti saat disorot kursor */
-.ticker-jalan { animation: ticker-geser 60s linear infinite; will-change: transform; }
-.ticker:hover .ticker-jalan { animation-play-state: paused; }
-@keyframes ticker-geser { to { transform: translateX(-50%); } }
-@media (prefers-reduced-motion: reduce) { .ticker { overflow-x: auto; } .ticker-jalan { animation: none; } }
+  body {
+    @apply bg-slate-50 text-slate-900 antialiased selection:bg-emerald-500/20 selection:text-emerald-900 dark:bg-slate-950 dark:text-slate-100 dark:selection:text-emerald-200;
+  }
 
-/* Mode gelap: grafik (recharts) mengikuti tema */
-.dark .recharts-default-tooltip { background-color: #0f172a !important; border-color: #334155 !important; }
-.dark .recharts-tooltip-label, .dark .recharts-tooltip-item { color: #e2e8f0 !important; }
-.dark .recharts-cartesian-axis-tick-value { fill: #94a3b8; }
-.dark .recharts-legend-item-text { color: #cbd5e1 !important; }
-.dark .recharts-cartesian-grid line { stroke: #334155; }
+  input:not([type='checkbox']):not([type='radio']):not([type='file']),
+  select,
+  textarea {
+    @apply w-full rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition-all duration-150 placeholder:text-slate-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700/90 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-emerald-500;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-sm transition-all duration-150 hover:bg-slate-50 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700/90 dark:bg-slate-800/90 dark:text-slate-200 dark:hover:bg-slate-800;
+  }
+
+  .btn-p {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm shadow-emerald-600/20 transition-all duration-150 hover:bg-emerald-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-emerald-600 dark:hover:bg-emerald-500;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modalPop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes expandCard {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.18s ease-out both;
+}
+
+.animate-modal-pop {
+  animation: modalPop 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-expand-card {
+  animation: expandCard 0.2s ease-out both;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}
