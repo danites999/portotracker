@@ -1,22 +1,37 @@
-// Penerimaan tunai dari aset: dividen, kupon, sewa, dsb. Dicatat per aset dan dijumlahkan ke "total hasil".
-// Deposito sengaja tidak ikut: bunganya sudah dihitung harian di dalam nilai deposito (akan terhitung dua kali).
-import { Kelas, Aset } from './types'
+// Penerimaan tunai dari aset: dividen, kupon, sewa, staking.
+import { Aset, Kelas, Terima } from './types'
 
-export type Terima = { id: string; tanggal: string; jumlah: number; jenis: string }
-export const BISA_TERIMA: Kelas[] = ['saham', 'ussaham', 'reksa', 'crypto', 'properti']
-export const JENIS_TERIMA: Record<string, string[]> = { saham: ['Dividen'], ussaham: ['Dividen'], reksa: ['Dividen', 'Kupon'], crypto: ['Staking', 'Lainnya'], properti: ['Sewa', 'Lainnya'] }
-export const punyaTerima = (k: Kelas) => BISA_TERIMA.includes(k)
-// Mata uang penerimaan: saham AS dan crypto berharga USD dicatat dalam USD, sisanya Rupiah.
-export const mataTerima = (k: Kelas, a: Aset) => (k === 'ussaham' || (k === 'crypto' && a.mata === 'USD') ? 'USD' : 'IDR')
-export const daftarTerima = (a: Aset): Terima[] => [...(Array.isArray(a.penerimaan) ? a.penerimaan : [])].sort((x, y) => (x.tanggal < y.tanggal ? 1 : x.tanggal > y.tanggal ? -1 : 0))
-export const totalTerima = (a: Aset) => (Array.isArray(a.penerimaan) ? a.penerimaan : []).reduce((s: number, x: Terima) => s + (Number(x.jumlah) || 0), 0)
+export type { Terima }
 
-// Total penerimaan per tanggal (Rp). Penerimaan USD dikonversi dengan kurs terbaru.
-export function penerimaanHarian(d: any, kurs: number): Record<string, number> {
-  const out: Record<string, number> = {}
-  BISA_TERIMA.forEach(k => (d[k] || []).forEach((a: Aset) => {
-    const f = mataTerima(k, a) === 'USD' ? kurs : 1
-    ;(Array.isArray(a.penerimaan) ? a.penerimaan : []).forEach((x: Terima) => { out[x.tanggal] = (out[x.tanggal] || 0) + (Number(x.jumlah) || 0) * f })
-  }))
-  return out
+export const JENIS_TERIMA: Partial<Record<Kelas, string[]>> = {
+  saham: ['Dividen'],
+  ussaham: ['Dividen'],
+  reksa: ['Dividen', 'Kupon'],
+  properti: ['Sewa'],
+  crypto: ['Staking', 'Airdrop'],
 }
+
+export const bisaTerima = (k: Kelas) => k in JENIS_TERIMA
+
+// Satuan input penerimaan mengikuti mata uang aset (USD untuk Saham AS dan crypto USD).
+export const mataTerima = (k: Kelas, a: Aset): 'IDR' | 'USD' =>
+  k === 'ussaham' || (k === 'crypto' && 'mata' in a && a.mata === 'USD') ? 'USD' : 'IDR'
+
+const getPenerimaan = (a: Aset): Terima[] =>
+  'penerimaan' in a && Array.isArray(a.penerimaan) ? a.penerimaan : []
+
+export const daftarTerima = (a: Aset): Terima[] =>
+  [...getPenerimaan(a)].sort((x, y) => (x.tanggal < y.tanggal ? 1 : -1))
+
+export const totalTerima = (a: Aset): number =>
+  getPenerimaan(a).reduce((s, x) => s + (Number(x.jumlah) || 0), 0)
+
+export const tambahTerima = <T extends Aset>(a: T, t: Terima): T => ({
+  ...a,
+  penerimaan: [...getPenerimaan(a), t],
+})
+
+export const hapusTerima = <T extends Aset>(a: T, id: string): T => ({
+  ...a,
+  penerimaan: getPenerimaan(a).filter(x => x.id !== id),
+})
