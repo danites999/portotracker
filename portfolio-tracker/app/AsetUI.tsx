@@ -60,6 +60,358 @@ export function Berita({ q, label, lang, t }: { q: string; label: string; lang: 
   )
 }
 
+function SimulasiAverage({
+  k,
+  a,
+  r,
+  kurs,
+  saldoKasIdr,
+  M,
+  t,
+}: {
+  k: Kelas
+  a: Aset
+  r: Baris
+  kurs: number
+  saldoKasIdr?: number
+  M: (n: number, asli?: boolean) => string
+  t: (s: string) => string
+}) {
+  const [buka, setBuka] = useState(false)
+  const [mode, setMode] = useState<'jumlah' | 'target'>('jumlah')
+  const [satuanSaham, setSatuanSaham] = useState<'Lot' | 'Lembar'>('Lot')
+  const [inputQty, setInputQty] = useState('10')
+  const [inputHarga, setInputHarga] = useState('')
+  const [targetAvg, setTargetAvg] = useState('')
+
+  const raw = a as Record<string, any>
+  const loc = t('id-ID')
+  const usd = (k === 'crypto' && raw.mata === 'USD') || k === 'ussaham'
+  const rateUsd = kurs > 0 ? kurs : 16000
+
+  const { qtyUnit, avgSaatIni, modalAsli, hargaPasarAsli } = useMemo(() => {
+    const rt = ringkasTrx(daftarTrx(k, a))
+    const marketNative =
+      r.kini != null ? (usd ? r.kini / rateUsd : r.kini) : rt.rata
+    return {
+      qtyUnit: rt.jumlah,
+      avgSaatIni: rt.rata,
+      modalAsli: rt.modal,
+      hargaPasarAsli: marketNative,
+    }
+  }, [k, a, r.kini, usd, rateUsd])
+
+  const hargaBeliSim = useMemo(() => {
+    const num = Number(inputHarga)
+    return isFinite(num) && num > 0 ? num : hargaPasarAsli
+  }, [inputHarga, hargaPasarAsli])
+
+  const formatNative = (n: number) =>
+    usd
+      ? `US$${n.toLocaleString(loc, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+      : M(n, true)
+
+  const hasilSim = useMemo(() => {
+    if (!(qtyUnit > 0) || !(avgSaatIni > 0) || !(hargaBeliSim > 0)) return null
+
+    if (mode === 'jumlah') {
+      const qIn = Math.max(0, Number(inputQty) || 0)
+      const tambahUnit = k === 'saham' && satuanSaham === 'Lot' ? qIn * 100 : qIn
+      const danaTambahan = tambahUnit * hargaBeliSim
+      const totalUnitBaru = qtyUnit + tambahUnit
+      const totalModalBaru = modalAsli + danaTambahan
+      const avgBaru = totalUnitBaru > 0 ? totalModalBaru / totalUnitBaru : avgSaatIni
+      const selisihAvg = avgBaru - avgSaatIni
+      const selisihPct = (selisihAvg / avgSaatIni) * 100
+      const nilaiPasarBaru = totalUnitBaru * hargaPasarAsli
+      const plBaru = nilaiPasarBaru - totalModalBaru
+      const plBaruPct = totalModalBaru > 0 ? (plBaru / totalModalBaru) * 100 : 0
+
+      return {
+        valid: tambahUnit > 0,
+        tambahUnit,
+        danaTambahan,
+        totalUnitBaru,
+        avgBaru,
+        selisihAvg,
+        selisihPct,
+        plBaru,
+        plBaruPct,
+        pesanTarget: '',
+      }
+    }
+
+    // Mode Target Average Price
+    const tgt = Number(targetAvg) || 0
+    if (!(tgt > 0)) {
+      return {
+        valid: false,
+        tambahUnit: 0,
+        danaTambahan: 0,
+        totalUnitBaru: qtyUnit,
+        avgBaru: avgSaatIni,
+        selisihAvg: 0,
+        selisihPct: 0,
+        plBaru: 0,
+        plBaruPct: 0,
+        pesanTarget: 'Masukkan target harga rata-rata yang diinginkan.',
+      }
+    }
+
+    const bisaTurun = hargaBeliSim < avgSaatIni && tgt < avgSaatIni && tgt > hargaBeliSim
+    const bisaNaik = hargaBeliSim > avgSaatIni && tgt > avgSaatIni && tgt < hargaBeliSim
+
+    if (!bisaTurun && !bisaNaik) {
+      return {
+        valid: false,
+        tambahUnit: 0,
+        danaTambahan: 0,
+        totalUnitBaru: qtyUnit,
+        avgBaru: avgSaatIni,
+        selisihAvg: 0,
+        selisihPct: 0,
+        plBaru: 0,
+        plBaruPct: 0,
+        pesanTarget:
+          hargaBeliSim < avgSaatIni
+            ? `Target rata-rata harus di antara ${formatNative(hargaBeliSim)} dan ${formatNative(avgSaatIni)}.`
+            : `Target rata-rata harus di antara ${formatNative(avgSaatIni)} dan ${formatNative(hargaBeliSim)}.`,
+      }
+    }
+
+    let tambahUnit = (qtyUnit * (avgSaatIni - tgt)) / (tgt - hargaBeliSim)
+    if (k === 'saham') {
+      tambahUnit = Math.ceil(tambahUnit / 100) * 100
+    }
+    const danaTambahan = tambahUnit * hargaBeliSim
+    const totalUnitBaru = qtyUnit + tambahUnit
+    const totalModalBaru = modalAsli + danaTambahan
+    const avgBaru = totalModalBaru / totalUnitBaru
+    const selisihAvg = avgBaru - avgSaatIni
+    const selisihPct = (selisihAvg / avgSaatIni) * 100
+    const nilaiPasarBaru = totalUnitBaru * hargaPasarAsli
+    const plBaru = nilaiPasarBaru - totalModalBaru
+    const plBaruPct = totalModalBaru > 0 ? (plBaru / totalModalBaru) * 100 : 0
+
+    return {
+      valid: true,
+      tambahUnit,
+      danaTambahan,
+      totalUnitBaru,
+      avgBaru,
+      selisihAvg,
+      selisihPct,
+      plBaru,
+      plBaruPct,
+      pesanTarget: '',
+    }
+  }, [mode, qtyUnit, avgSaatIni, modalAsli, hargaBeliSim, hargaPasarAsli, inputQty, targetAvg, k, satuanSaham])
+
+  if (!(qtyUnit > 0) || !(avgSaatIni > 0)) return null
+
+  const danaTambahanIdr = hasilSim ? (usd ? hasilSim.danaTambahan * rateUsd : hasilSim.danaTambahan) : 0
+  const cukupKas = saldoKasIdr !== undefined && saldoKasIdr > 0 && danaTambahanIdr > 0 ? saldoKasIdr >= danaTambahanIdr : null
+
+  return (
+    <div
+      className="mt-5 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/40"
+      onClick={e => e.stopPropagation()}
+      onKeyDown={e => e.stopPropagation()}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-semibold">🧮 Simulasi Average Down & Average Up</h3>
+          <p className="text-[11px] text-slate-500">
+            Hitung perubahan harga rata-rata sebelum menambah pembelian baru.
+          </p>
+        </div>
+        <button
+          type="button"
+          className="btn !px-3 !py-1 text-xs"
+          onClick={() => {
+            if (!buka && !inputHarga && hargaPasarAsli > 0) {
+              setInputHarga(String(Number(hargaPasarAsli.toFixed(usd ? 2 : 0))))
+            }
+            setBuka(!buka)
+          }}
+        >
+          {buka ? 'Sembunyikan' : 'Buka Simulator'}
+        </button>
+      </div>
+
+      {buka && (
+        <div className="animate-expand-card mt-3.5 space-y-3 border-t border-slate-200/80 pt-3.5 dark:border-slate-700/70">
+          {/* Switch Mode */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex rounded-xl bg-slate-200/80 p-1 dark:bg-slate-900">
+              <button
+                type="button"
+                onClick={() => setMode('jumlah')}
+                className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                  mode === 'jumlah'
+                    ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                Simulasi Jumlah Beli
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode('target')}
+                className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                  mode === 'target'
+                    ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                Hitung dari Target Avg
+              </button>
+            </div>
+
+            {hargaPasarAsli > 0 && (
+              <div className="flex flex-wrap gap-1">
+                {[
+                  ['Pasar', 1],
+                  ['-5%', 0.95],
+                  ['-10%', 0.9],
+                  ['-15%', 0.85],
+                ].map(([lbl, mult]) => (
+                  <button
+                    key={lbl}
+                    type="button"
+                    className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                    onClick={() =>
+                      setInputHarga(
+                        String(Number((hargaPasarAsli * Number(mult)).toFixed(usd ? 2 : 0))),
+                      )
+                    }
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Input Parameter */}
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="block text-xs">
+              <span className="mb-1 block text-slate-500">
+                Harga Beli Rencana ({usd ? 'USD' : 'IDR'})
+              </span>
+              <input
+                type="number"
+                step="any"
+                min="0"
+                value={inputHarga}
+                onChange={e => setInputHarga(e.target.value)}
+              />
+            </label>
+
+            {mode === 'jumlah' ? (
+              <>
+                <label className="block text-xs">
+                  <span className="mb-1 block text-slate-500">
+                    Rencana Tambah ({k === 'saham' ? satuanSaham : 'Unit'})
+                  </span>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0"
+                    value={inputQty}
+                    onChange={e => setInputQty(e.target.value)}
+                  />
+                </label>
+
+                {k === 'saham' && (
+                  <label className="block text-xs">
+                    <span className="mb-1 block text-slate-500">Satuan</span>
+                    <select
+                      value={satuanSaham}
+                      onChange={e => setSatuanSaham(e.target.value as 'Lot' | 'Lembar')}
+                    >
+                      <option value="Lot">Lot (100 lembar)</option>
+                      <option value="Lembar">Lembar</option>
+                    </select>
+                  </label>
+                )}
+              </>
+            ) : (
+              <label className="block text-xs sm:col-span-2">
+                <span className="mb-1 block text-slate-500">
+                  Target Harga Rata-rata Baru ({usd ? 'USD' : 'IDR'})
+                </span>
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  placeholder={`Saat ini: ${formatNative(avgSaatIni)}`}
+                  value={targetAvg}
+                  onChange={e => setTargetAvg(e.target.value)}
+                />
+              </label>
+            )}
+          </div>
+
+          {/* Hasil Simulasi */}
+          {hasilSim?.pesanTarget && (
+            <p className="rounded-xl bg-amber-100/80 p-2.5 text-xs text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
+              {hasilSim.pesanTarget}
+            </p>
+          )}
+
+          {hasilSim && hasilSim.valid && (
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="rounded-xl bg-white p-2.5 dark:bg-slate-900">
+                  <p className="text-[11px] text-slate-500">
+                    {hasilSim.selisihAvg <= 0 ? 'Avg Baru (Down)' : 'Avg Baru (Up)'}
+                  </p>
+                  <p className="mt-0.5 text-sm font-bold tabular-nums">{formatNative(hasilSim.avgBaru)}</p>
+                  <p className={`text-[11px] font-medium tabular-nums ${hasilSim.selisihAvg <= 0 ? 'text-emerald-600' : 'text-amber-600'}`}>
+                    {hasilSim.selisihAvg >= 0 ? '+' : ''}
+                    {hasilSim.selisihPct.toFixed(2)}%
+                  </p>
+                </div>
+
+                <div className="rounded-xl bg-white p-2.5 dark:bg-slate-900">
+                  <p className="text-[11px] text-slate-500">Beli Tambahan</p>
+                  <p className="mt-0.5 text-sm font-bold tabular-nums">
+                    {labelJumlah(k, hasilSim.tambahUnit, raw, loc, t)}
+                  </p>
+                  <p className="text-[11px] text-slate-500 tabular-nums">
+                    Total: {labelJumlah(k, hasilSim.totalUnitBaru, raw, loc, t)}
+                  </p>
+                </div>
+
+                <div className="rounded-xl bg-white p-2.5 dark:bg-slate-900">
+                  <p className="text-[11px] text-slate-500">Modal Tambahan</p>
+                  <p className="mt-0.5 text-sm font-bold tabular-nums">{formatNative(hasilSim.danaTambahan)}</p>
+                  {cukupKas !== null && (
+                    <p className={`text-[11px] font-medium ${cukupKas ? 'text-emerald-600' : 'text-red-600'}`}>
+                      {cukupKas ? '✓ Saldo RDN cukup' : '✕ Saldo RDN kurang'}
+                    </p>
+                  )}
+                </div>
+
+                <div className="rounded-xl bg-white p-2.5 dark:bg-slate-900">
+                  <p className="text-[11px] text-slate-500">Estimasi P/L Baru</p>
+                  <p className={`mt-0.5 text-sm font-bold tabular-nums ${warna(hasilSim.plBaru)}`}>
+                    {pct(hasilSim.plBaruPct)}
+                  </p>
+                  <p className={`text-[11px] tabular-nums ${warna(hasilSim.plBaru)}`}>
+                    {formatNative(hasilSim.plBaru)}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function RiwayatBeli({ k, a, M, t, onTambah, onImpor, onUbah, onHapus }: {
   k: Kelas
   a: Aset
@@ -85,7 +437,7 @@ export function RiwayatBeli({ k, a, M, t, onTambah, onImpor, onUbah, onHapus }: 
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">{t('Riwayat transaksi')}</h3>
         <div className="flex flex-wrap gap-2" onClick={e => e.stopPropagation()}>
-          <button className="btn !text-xs" onClick={onImpor}>{t('Impor CSV / Excel')}</button>
+          <button className="btn !text-xs" onClick={onImpor}>{t('Impor CSV / Excel')} / PDF</button>
           <button className="btn-p !text-xs" onClick={onTambah}>{t('Tambah transaksi')}</button>
         </div>
       </div>
@@ -229,7 +581,7 @@ export function RiwayatTerima({ k, a, M, t, onTambah, onUbah, onHapus }: {
   )
 }
 
-export function RingkasanAset({ k, a, r, cache, M, t, kurs, onClose, onTambahTrx, onImporTrx, onUbahTrx, onHapusTrx, onTambahTerima, onUbahTerima, onHapusTerima }: {
+export function RingkasanAset({ k, a, r, cache, M, t, kurs, saldoKasIdr, onClose, onTambahTrx, onImporTrx, onUbahTrx, onHapusTrx, onTambahTerima, onUbahTerima, onHapusTerima }: {
   k: Kelas
   a: Aset
   r: Baris
@@ -237,6 +589,7 @@ export function RingkasanAset({ k, a, r, cache, M, t, kurs, onClose, onTambahTrx
   M: (n: number, asli?: boolean) => string
   t: (s: string) => string
   kurs: number
+  saldoKasIdr?: number
   onClose?: () => void
   onTambahTrx: () => void
   onImporTrx: () => void
@@ -303,6 +656,20 @@ export function RingkasanAset({ k, a, r, cache, M, t, kurs, onClose, onTambahTrx
         {hi && lo && stat(t('Tertinggi sejak beli'), `${M(hi.v)} (${tgl(hi.t)})`)}
         {hi && lo && stat(t('Terendah sejak beli'), `${M(lo.v)} (${tgl(lo.t)})`)}
       </div>
+
+      {/* Kalkulator Simulasi Average Down & Average Up */}
+      {punyaTrx(k) && (
+        <SimulasiAverage
+          k={k}
+          a={a}
+          r={r}
+          kurs={kurs}
+          saldoKasIdr={saldoKasIdr}
+          M={M}
+          t={t}
+        />
+      )}
+
       <div className="mt-4">
         {c === 'gagal' ? (
           <p className={`${msg} !text-amber-600`}>{t('Riwayat harga tidak tersedia (sumber data gagal). Tekan Refresh untuk mencoba lagi.')}</p>
