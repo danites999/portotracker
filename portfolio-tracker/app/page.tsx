@@ -75,6 +75,7 @@ export default function Home() {
   const [ok, setOk] = useState(false)
   const [tab, setTab] = useState<'ringkasan' | 'charts' | 'kalender' | 'rebalancing' | 'performa' | 'analisis' | 'perencanaan' | 'kalkulator' | Kelas>('ringkasan')
   const [kelasAkhir, setKelasAkhir] = useState<Kelas>('saham')
+  const [subTab, setSubTab] = useState<'dimiliki' | 'terjual'>('dimiliki')
   const [rail, setRail] = useState(true)
   const [mobileFitur, setMobileFitur] = useState(false)
   const [setelanBuka, setSetelanBuka] = useState(false)
@@ -113,6 +114,12 @@ export default function Home() {
   const pilihMata = (m: string) => { setMataTampil(m); try { localStorage.setItem('pt-mata', m) } catch {} }
   const bukaRail = (b: boolean) => { setRail(b); try { localStorage.setItem('pt-rail', b ? '1' : '0') } catch {} }
   const uid = user?.id
+
+  const asetTerjual = useCallback((k: Kelas, a: any) => {
+    const qKey = (KUNCI as Record<string, { q: string } | undefined>)[k]?.q
+    if (!qKey || !a) return false
+    return Number(a[qKey] ?? 0) <= 1e-9
+  }, [])
 
   useEffect(() => {
     setHide(localStorage.getItem('pt-hide') === '1')
@@ -301,12 +308,14 @@ export default function Home() {
   const pakaiHist = hist.seri.length > 1
   const tickTotal = (x: string) =>
     new Date(x + 'T00:00:00Z').toLocaleDateString(t('id-ID'), grafik.length > 180 ? { month: 'short', year: '2-digit', timeZone: 'UTC' } : { day: 'numeric', month: 'short', timeZone: 'UTC' })
-  const pilih = (k: Kelas) => { setTab(k); setKelasAkhir(k); setFokus(null) }
+  const pilih = (k: Kelas) => { setTab(k); setKelasAkhir(k); setSubTab('dimiliki'); setFokus(null) }
 
   const pengingat = useMemo(() => {
     const out: { k: Kelas; id: string; nama: string; ket: string }[] = []
     KELAS.forEach(k => {
+      const mapAset = new Map((d[k] as any[]).map(a => [a.id, a]))
       rows[k].forEach(r => {
+        if (asetTerjual(k, mapAset.get(r.id))) return
         if (r.warn && r.info) out.push({ k, id: r.id, nama: r.nama, ket: r.info })
         else if (k === 'deposito' && r.sisaHari != null && r.sisaHari <= 14) {
           out.push({
@@ -319,7 +328,7 @@ export default function Home() {
       })
     })
     return out
-  }, [rows, t])
+  }, [d, rows, t, asetTerjual])
 
   useEffect(() => {
     if (!ok || !total) return
@@ -342,6 +351,8 @@ export default function Home() {
   const simpanAset = (o: any) => {
     const k = form!.k
     setD(p => ({ ...p, [k]: (p[k] as any[]).some(a => a.id === o.id) ? (p[k] as any[]).map(a => (a.id === o.id ? o : a)) : [...(p[k] as any[]), o] }))
+    if (asetTerjual(k, o)) setSubTab('terjual')
+    else setSubTab('dimiliki')
     setForm(null)
     setTimeout(refresh, 0)
   }
@@ -349,14 +360,18 @@ export default function Home() {
   const simpanTrx = (x: Trx) => {
     if (!formTrx) return
     const { k, aid, tid } = formTrx
+    let jadiTerjual = false
     setD(p => ({
       ...p,
       [k]: (p[k] as any[]).map(a => {
         if (a.id !== aid) return a
         const l = daftarTrx(k, a)
-        return terapkan(k, a, tid ? l.map(y => (y.id === tid ? x : y)) : [...l, x])
+        const hasilAset = terapkan(k, a, tid ? l.map(y => (y.id === tid ? x : y)) : [...l, x])
+        jadiTerjual = asetTerjual(k, hasilAset)
+        return hasilAset
       }),
     }))
+    setSubTab(jadiTerjual ? 'terjual' : 'dimiliki')
     setFokus(aid)
     setFormTrx(null)
   }
@@ -434,6 +449,24 @@ export default function Home() {
   const kelasTab: Kelas | null = KELAS.includes(tab as Kelas) ? (tab as Kelas) : null
   const fAset = kelasTab && fokus ? (d[kelasTab] as any[]).find(a => a.id === fokus) : undefined
   const fBaris = kelasTab && fAset ? rows[kelasTab].find(r => r.id === fAset.id) : undefined
+
+  const { rowsDimiliki, rowsTerjual } = useMemo(() => {
+    if (!kelasTab) return { rowsDimiliki: [], rowsTerjual: [] }
+    const mapAset = new Map((d[kelasTab] as any[]).map(a => [a.id, a]))
+    const dimiliki: typeof rows[Kelas] = []
+    const terjual: typeof rows[Kelas] = []
+    rows[kelasTab].forEach(r => {
+      const a = mapAset.get(r.id)
+      if (a && asetTerjual(kelasTab, a)) terjual.push(r)
+      else dimiliki.push(r)
+    })
+    return { rowsDimiliki: dimiliki, rowsTerjual: terjual }
+  }, [kelasTab, d, rows, asetTerjual])
+
+  const realisasiKelasTerjual = useMemo(
+    () => rowsTerjual.reduce((a, r) => a + (r.realisasi || 0), 0),
+    [rowsTerjual],
+  )
 
   const sahamTick = useMemo(() => Array.from(new Set([...d.saham.map(a => a.kode), 'BBCA', 'BBRI', 'BMRI', 'BBNI', 'TLKM', 'ASII', 'GOTO', 'ANTM'])).slice(0, 20), [d.saham])
   const usTick = useMemo(() => Array.from(new Set([...(d.ussaham || []).map(a => a.kode), 'AAPL', 'MSFT', 'NVDA', 'TSLA', 'VOO'])).slice(0, 10), [d.ussaham])
@@ -561,7 +594,7 @@ export default function Home() {
         {kelasTab && (
           <nav className="animate-fade-in mt-2.5 flex gap-1.5 overflow-x-auto border-t border-slate-200/70 pt-2.5 no-scrollbar dark:border-slate-800/70">
             {KELAS.map(k => {
-              const jml = d[k]?.length || 0
+              const jml = (d[k] || []).filter((a: any) => !asetTerjual(k, a)).length
               return (
                 <button
                   key={k}
@@ -614,7 +647,7 @@ export default function Home() {
                         <button
                           key={`${p.k}-${p.id}`}
                           type="button"
-                          onClick={() => { setTab(p.k); setKelasAkhir(p.k); setFokus(p.id) }}
+                          onClick={() => { setTab(p.k); setKelasAkhir(p.k); setSubTab('dimiliki'); setFokus(p.id) }}
                           className="rounded-xl border border-amber-400/60 bg-white/90 px-3 py-1.5 text-left text-xs shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-white hover:shadow active:translate-y-0 dark:border-amber-700 dark:bg-slate-900/90"
                         >
                           <b>{p.nama}</b> · <span className="text-slate-600 dark:text-slate-400">{p.ket}</span>
@@ -735,7 +768,7 @@ export default function Home() {
                 <div className={card}>
                   <h2 className="mb-2.5 font-semibold">{t('Data dan backup')}</h2>
                   <div className="flex flex-wrap gap-2">
-                    <button className="btn-p" onClick={() => setImporModal({})}>{t('Impor CSV / Excel')}</button>
+                    <button className="btn-p" onClick={() => setImporModal({})}>{t('Impor CSV / Excel')} / PDF</button>
                     <button className="btn" onClick={() => setCetakPdf(true)}>{t('Ekspor Laporan PDF')}</button>
                     <button className="btn" onClick={() => ekspor(d)}>{t('Ekspor JSON')}</button>
                     <button className="btn" onClick={() => fileRef.current?.click()}>{t('Impor JSON')}</button>
@@ -815,17 +848,70 @@ export default function Home() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h2 className="text-lg font-bold">{t(NAMA[tab])}</h2>
-                      <p className="text-xs text-slate-500 tabular-nums">{t('Nilai')} {M(sum(tab, 'nilai'))} · {t('Modal')} {M(sum(tab, 'modal'))}</p>
+                      {subTab === 'dimiliki' ? (
+                        <p className="text-xs text-slate-500 tabular-nums">{t('Nilai')} {M(sum(tab, 'nilai'))} · {t('Modal')} {M(sum(tab, 'modal'))}</p>
+                      ) : (
+                        <p className="text-xs text-slate-500 tabular-nums">
+                          {t('Realisasi')}: <span className={`font-semibold ${warna(realisasiKelasTerjual)}`}>{M(realisasiKelasTerjual)}</span>
+                        </p>
+                      )}
                     </div>
                     <div className="flex items-center gap-2">
                       {punyaTrx(tab) && (
                         <button className="btn text-xs" onClick={() => setImporModal({ k: tab })}>
-                          {t('Impor CSV / Excel')}
+                          {t('Impor CSV / Excel')} / PDF
                         </button>
                       )}
                       <button className="btn-p" onClick={() => setForm({ k: tab })}>{t('Tambah')}</button>
                     </div>
                   </div>
+
+                  {/* Sub-tab: Dimiliki vs Sudah dijual */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="inline-flex items-center gap-1 rounded-xl bg-slate-200/70 p-1 dark:bg-slate-900">
+                      <button
+                        type="button"
+                        onClick={() => { setSubTab('dimiliki'); setFokus(null) }}
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all duration-200 active:scale-95 ${
+                          subTab === 'dimiliki'
+                            ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white'
+                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                        }`}
+                      >
+                        <span>{t('Dimiliki')}</span>
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-[10px] leading-none tabular-nums ${
+                            subTab === 'dimiliki'
+                              ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300'
+                              : 'bg-slate-300/70 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                          }`}
+                        >
+                          {rowsDimiliki.length}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setSubTab('terjual'); setFokus(null) }}
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all duration-200 active:scale-95 ${
+                          subTab === 'terjual'
+                            ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white'
+                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                        }`}
+                      >
+                        <span>{t('Sudah dijual')}</span>
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-[10px] leading-none tabular-nums ${
+                            subTab === 'terjual'
+                              ? 'bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-200'
+                              : 'bg-slate-300/70 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                          }`}
+                        >
+                          {rowsTerjual.length}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+
                   {fAset && fBaris && (
                     <RingkasanAset
                       key={fAset.id}
@@ -846,17 +932,26 @@ export default function Home() {
                       onHapusTerima={tid => hapusTerima(tab, fAset.id, tid)}
                     />
                   )}
-                  <Daftar
-                    t={t}
-                    rows={rows[tab]}
-                    M={M}
-                    onEdit={id => setForm({ k: tab, id })}
-                    onDel={hapus(tab)}
-                    fokus={fAset ? fokus : null}
-                    onFokus={id => setFokus(id)}
-                    bisaBeli={punyaTrx(tab)}
-                    onBeli={id => setFormTrx({ k: tab, aid: id })}
-                  />
+
+                  <div key={`${tab}-${subTab}`} className="animate-view-enter">
+                    {subTab === 'terjual' && rowsTerjual.length === 0 ? (
+                      <div className={`${card} py-10 text-center text-sm text-slate-500`}>
+                        Belum ada aset yang sudah dijual habis di kategori ini.
+                      </div>
+                    ) : (
+                      <Daftar
+                        t={t}
+                        rows={subTab === 'dimiliki' ? rowsDimiliki : rowsTerjual}
+                        M={M}
+                        onEdit={id => setForm({ k: tab, id })}
+                        onDel={hapus(tab)}
+                        fokus={fAset ? fokus : null}
+                        onFokus={id => setFokus(id)}
+                        bisaBeli={punyaTrx(tab)}
+                        onBeli={id => setFormTrx({ k: tab, aid: id })}
+                      />
+                    )}
+                  </div>
                 </main>
                 <Berita
                   q={topik(tab, lang, fAset)}
