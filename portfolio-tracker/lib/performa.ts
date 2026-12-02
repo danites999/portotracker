@@ -4,9 +4,9 @@ import { Mentah, Titik, TitikTotal, isiHari, selisihHari } from './seri'
 import { daftarTerima, mataTerima } from './penerimaan'
 
 export type Periode = '1B' | '3B' | '6B' | 'YTD' | '1T' | 'Semua'
-export type Rentang = '1M' | '1B' | '3B' | '6B' | 'YTD' | '1T' | 'Semua'
+export type Rentang = '1M' | '6M' | 'YTD' | '1Y' | 'ALL'
 
-export const RENTANG: Rentang[] = ['1M', '1B', '3B', '6B', 'YTD', '1T', 'Semua']
+export const RENTANG: Rentang[] = ['1M', '6M', 'YTD', '1Y', 'ALL']
 
 export type Pt = {
   t: string
@@ -49,20 +49,23 @@ export function penerimaanHarian(d: Data): Record<string, number> {
 }
 
 // Menghitung tanggal mulai berdasarkan rentang waktu (berbasis zona waktu lokal).
-export function tanggalMulai(r: Rentang, awal?: string): string {
+export function tanggalMulai(r: Rentang | Periode, awal?: string): string {
   const today = hariIni()
-  if (r === 'Semua') return awal || today
+  if (r === 'ALL' || r === 'Semua') return awal || today
   if (r === 'YTD') {
     const ytd = `${today.slice(0, 4)}-01-01`
     return awal && ytd < awal ? awal : ytd
   }
   const ref = new Date(today + 'T00:00:00Z')
-  if (r === '1M') {
-    ref.setUTCDate(ref.getUTCDate() - 7)
-  } else {
-    const bulan = r === '1B' ? 1 : r === '3B' ? 3 : r === '6B' ? 6 : 12
-    ref.setUTCMonth(ref.getUTCMonth() - bulan)
-  }
+  const bulan =
+    r === '1M' || r === '1B'
+      ? 1
+      : r === '3B'
+        ? 3
+        : r === '6M' || r === '6B'
+          ? 6
+          : 12
+  ref.setUTCMonth(ref.getUTCMonth() - bulan)
   const batas = ref.toISOString().slice(0, 10)
   return awal && batas < awal ? awal : batas
 }
@@ -142,10 +145,12 @@ export function hitungPerforma(seri: Pt[], terima: Record<string, number> = {}) 
   return {
     kurva,
     seri: kurva,
+    twr: stat?.totalPct ?? 0,
     total: stat?.totalPct ?? 0,
     totalPct: stat?.totalPct ?? 0,
     cagr: stat?.cagr ?? null,
     dd: stat?.maxDd ?? 0,
+    mdd: stat?.maxDd ?? 0,
     maxDd: stat?.maxDd ?? 0,
     untung,
     hari: stat?.hari ?? 0,
@@ -179,8 +184,14 @@ export function selaraskanBench(kurva: Titik[], bench: Titik[]): Titik[] {
   return out
 }
 
-export function seriBenchmark(m: Mentah, dari: string, sampai = hariIni()): Titik[] {
-  const harianBench = isiHari(m, dari, sampai)
+export function seriBenchmark(m: Mentah, dariAtauKurva: string | Titik[], sampai = hariIni()): Titik[] {
+  if (Array.isArray(dariAtauKurva)) {
+    const awal = dariAtauKurva[0]?.t
+    const akhir = dariAtauKurva[dariAtauKurva.length - 1]?.t || sampai
+    if (!awal) return []
+    return selaraskanBench(dariAtauKurva, isiHari(m, awal, akhir))
+  }
+  const harianBench = isiHari(m, dariAtauKurva, sampai)
   if (harianBench.length < 2) return []
   const basis = harianBench[0].v
   if (!basis || basis <= 0) return []
@@ -188,10 +199,10 @@ export function seriBenchmark(m: Mentah, dari: string, sampai = hariIni()): Titi
 }
 
 export function gabungPerforma(
-  kurva: Titik[] | { kurva: Titik[] },
+  kurva: Titik[] | { kurva?: Titik[]; seri?: Titik[] },
   bench: Record<string, Titik[]> | { id: string; seri: Titik[] }[],
 ): Record<string, string | number>[] {
-  const k = Array.isArray(kurva) ? kurva : kurva.kurva
+  const k = Array.isArray(kurva) ? kurva : kurva.kurva || kurva.seri || []
   const petaBench: Record<string, Map<string, number>> = {}
 
   if (Array.isArray(bench)) {
