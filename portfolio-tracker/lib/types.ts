@@ -1,60 +1,120 @@
-export type Kelas = 'saham' | 'ussaham' | 'reksa' | 'crypto' | 'forex' | 'emas' | 'properti' | 'deposito'
+export type Kelas =
+  | 'saham'
+  | 'ussaham'
+  | 'reksa'
+  | 'crypto'
+  | 'forex'
+  | 'emas'
+  | 'properti'
+  | 'deposito'
 
-export type Trx = {
+export interface Trx {
   id: string
   tanggal: string
+  jenis: 'beli' | 'jual'
   jumlah: number
   harga: number
-  jenis?: 'beli' | 'jual'
-  kurs?: number
 }
 
-export type Terima = {
+export interface Terima {
   id: string
   tanggal: string
-  jumlah: number
   jenis: string
+  jumlah: number
+  perUnit?: number
+  tglCatat?: string
 }
 
-export type DasarAset = {
+export interface AsetDasar {
   id: string
   tanggal: string
-  transaksi?: Trx[]
-  penerimaan?: Terima[]
-  realisasi?: number
+  trx?: Trx[]
+  terima?: Terima[]
 }
 
-export type AsetSaham = DasarAset & { kode: string; lembar: number; hargaBeli: number }
-export type AsetUsSaham = DasarAset & { kode: string; jenis?: string; jumlah: number; hargaBeli: number; kursBeli?: number }
-export type AsetReksa = DasarAset & { nama: string; jenis: string; unit: number; navBeli: number; navTerbaru: number; tglNav: string }
-export type AsetCrypto = DasarAset & { coinId: string; simbol: string; jumlah: number; hargaBeli: number; mata: string; kursBeli?: number }
-export type AsetForex = DasarAset & { mata: string; jumlah: number; kursBeli: number }
-export type AsetEmas = DasarAset & { jenis: string; gram: number; hargaBeli: number; hargaManual: number }
-export type AsetProperti = DasarAset & { nama: string; jenis: string; lokasi?: string; hargaBeli: number; nilai: number; tglNilai: string }
-export type AsetDeposito = DasarAset & { bank: string; pokok: number; bunga: number; tenor: number; pajak: number; aro: boolean }
+export interface Saham extends AsetDasar {
+  kode: string
+  jumlah: number
+  hargaBeli: number
+}
 
-export type Aset = AsetSaham | AsetUsSaham | AsetReksa | AsetCrypto | AsetForex | AsetEmas | AsetProperti | AsetDeposito
+export interface UsSaham extends AsetDasar {
+  kode: string
+  jenis: 'Saham' | 'ETF' | string
+  jumlah: number
+  hargaBeli: number
+  kursBeli?: number
+}
 
-export type Harga = {
-  saham: Record<string, number>
-  us: Record<string, number>
-  crypto: Record<string, number>
-  forex: Record<string, number>
-  emas: number
+export interface Reksa extends AsetDasar {
+  nama: string
+  jenis: string
+  unit: number
+  navBeli: number
+  navTerbaru: number
+  tglNav: string
+}
+
+export interface Crypto extends AsetDasar {
+  coinId: string
+  simbol: string
+  mata: 'IDR' | 'USD'
+  jumlah: number
+  hargaBeli: number
+}
+
+export interface Forex extends AsetDasar {
+  mata: string
+  jumlah: number
+  kursBeli: number
+}
+
+export interface Emas extends AsetDasar {
+  jenis: string
+  gram: number
+  hargaBeli: number
+  hargaManual: number
+}
+
+export interface Properti extends AsetDasar {
+  jenis: string
+  lokasi: string
+  hargaBeli: number
+  nilaiSekarang: number
+}
+
+export interface Deposito extends AsetDasar {
+  bank: string
+  pokok: number
+  bunga: number
+  tenor: number
+  jatuhTempo: string
+  autoRollOver: boolean
+}
+
+export type Aset =
+  | Saham
+  | UsSaham
+  | Reksa
+  | Crypto
+  | Forex
+  | Emas
+  | Properti
+  | Deposito
+
+export interface Data {
+  saham: Saham[]
+  ussaham: UsSaham[]
+  reksa: Reksa[]
+  crypto: Crypto[]
+  forex: Forex[]
+  emas: Emas[]
+  properti: Properti[]
+  deposito: Deposito[]
   kurs: number
-  waktu: { saham?: string; us?: string; crypto?: string; forex?: string }
-}
-
-export type Data = {
-  target: Partial<Record<Kelas, number>>
-  saham: AsetSaham[]
-  ussaham: AsetUsSaham[]
-  reksa: AsetReksa[]
-  crypto: AsetCrypto[]
-  forex: AsetForex[]
-  emas: AsetEmas[]
-  properti: AsetProperti[]
-  deposito: AsetDeposito[]
-  riwayat: { t: string; v: number; m?: number }[]
-  harga: Harga
+  harga: Record<string, number>
+  kas?: any[]
+  mutasiKas?: any[]
+  autoSyncKas?: boolean
+  watchlist?: any[]
 }
