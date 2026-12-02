@@ -44,7 +44,9 @@ export default function ModalAset({ kelas, aset, kursSekarang, t, onSave, onClos
     aset && 'jenis' in aset && aset.jenis === 'ETF' ? 'ETF' : 'Saham',
   )
   const [kursBeli, setKursBeli] = useState<string>(
-    aset && 'kursBeli' in aset && aset.kursBeli ? String(aset.kursBeli) : String(kursSekarang || 16200),
+    aset && 'kursBeli' in aset && typeof aset.kursBeli === 'number'
+      ? String(aset.kursBeli)
+      : String(kursSekarang || 16200),
   )
 
   // Reksadana & Properti
@@ -138,7 +140,7 @@ export default function ModalAset({ kelas, aset, kursSekarang, t, onSave, onClos
   const [hargaBeli, setHargaBeli] = useState<string>(
     aset && 'hargaBeli' in aset
       ? String(aset.hargaBeli)
-      : aset && 'kursBeli' in aset
+      : aset && 'kursBeli' in aset && typeof aset.kursBeli === 'number'
         ? String(aset.kursBeli)
         : '',
   )
@@ -278,7 +280,10 @@ export default function ModalAset({ kelas, aset, kursSekarang, t, onSave, onClos
     if (kelas === 'forex') {
       const m = mataForex.trim().toUpperCase()
       const q = isEdit && aset && 'jumlah' in aset ? aset.jumlah : Number(jumlah)
-      const h = isEdit && aset && 'kursBeli' in aset ? aset.kursBeli : Number(hargaBeli)
+      const h =
+        isEdit && aset && 'kursBeli' in aset && typeof aset.kursBeli === 'number'
+          ? aset.kursBeli
+          : Number(hargaBeli)
       if (!m || (!isEdit && (q <= 0 || h <= 0))) {
         setErr(t('Lengkapi seluruh kolom wajib dengan nilai yang valid.'))
         return
