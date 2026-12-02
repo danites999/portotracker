@@ -43,6 +43,7 @@ import { Berita, RingkasanAset, Daftar } from './AsetUI'
 import { ModalKode, SandiBaru, Masuk } from './Auth'
 import { ModalImporTrx } from './ImporTransaksi'
 import { LaporanPdf } from './LaporanPdf'
+import StikerKucing from './StikerKucing'
 
 const card = 'rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-slate-900/[0.02] transition-all duration-200 dark:border-slate-800/80 dark:bg-slate-900'
 const pct = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`
@@ -1324,15 +1325,7 @@ export default function Home() {
         </button>
       </nav>
 
-      {ok && tab === 'ringkasan' && stikerNaik && (
-        <img
-          src="/cat-sticker.gif"
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-          className="no-print pointer-events-none fixed right-3 z-10 h-20 w-20 select-none object-contain bottom-[calc(3.5rem+env(safe-area-inset-bottom)+0.5rem)] md:bottom-4 md:right-5 md:h-28 md:w-28"
-        />
-      )}
+      {ok && tab === 'ringkasan' && stikerNaik && <StikerKucing />}
 
       {imporModal && (
         <ModalImporTrx
