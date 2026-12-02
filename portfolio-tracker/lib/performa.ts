@@ -1,9 +1,20 @@
 // Kalkulasi Time-Weighted Return (TWR), CAGR, Max Drawdown, dan perbandingan benchmark.
 import { Data, Kelas, hariIni } from './types'
-import { Titik, TitikTotal, selisihHari } from './seri'
+import { Mentah, Titik, TitikTotal, isiHari, selisihHari } from './seri'
 import { daftarTerima, mataTerima } from './penerimaan'
 
 export type Periode = '1B' | '3B' | '6B' | 'YTD' | '1T' | 'Semua'
+export type Rentang = '1M' | '1B' | '3B' | '6B' | 'YTD' | '1T' | 'Semua'
+
+export const RENTANG: Rentang[] = ['1M', '1B', '3B', '6B', 'YTD', '1T', 'Semua']
+
+export type Pt = {
+  t: string
+  v: number
+  m: number
+  arus?: number
+  realisasi?: number
+}
 
 export type BenchDef = {
   id: string
@@ -37,19 +48,29 @@ export function penerimaanHarian(d: Data): Record<string, number> {
   return out
 }
 
+// Menghitung tanggal mulai berdasarkan rentang waktu (berbasis zona waktu lokal).
+export function tanggalMulai(r: Rentang, awal?: string): string {
+  const today = hariIni()
+  if (r === 'Semua') return awal || today
+  if (r === 'YTD') {
+    const ytd = `${today.slice(0, 4)}-01-01`
+    return awal && ytd < awal ? awal : ytd
+  }
+  const ref = new Date(today + 'T00:00:00Z')
+  if (r === '1M') {
+    ref.setUTCDate(ref.getUTCDate() - 7)
+  } else {
+    const bulan = r === '1B' ? 1 : r === '3B' ? 3 : r === '6B' ? 6 : 12
+    ref.setUTCMonth(ref.getUTCMonth() - bulan)
+  }
+  const batas = ref.toISOString().slice(0, 10)
+  return awal && batas < awal ? awal : batas
+}
+
 // Memotong deret harian sesuai rentang periode yang dipilih pengguna (berbasis tanggal lokal).
 export function potongPeriode(seri: TitikTotal[], periode: Periode): TitikTotal[] {
   if (seri.length <= 1 || periode === 'Semua') return seri
-  const today = hariIni()
-  const ref = new Date(today + 'T00:00:00Z')
-  if (periode === 'YTD') {
-    const awalTahun = `${today.slice(0, 4)}-01-01`
-    const f = seri.filter(p => p.t >= awalTahun)
-    return f.length >= 2 ? f : seri
-  }
-  const bulan = periode === '1B' ? 1 : periode === '3B' ? 3 : periode === '6B' ? 6 : 12
-  ref.setUTCMonth(ref.getUTCMonth() - bulan)
-  const batas = ref.toISOString().slice(0, 10)
+  const batas = tanggalMulai(periode, seri[0].t)
   const f = seri.filter(p => p.t >= batas)
   return f.length >= 2 ? f : seri
 }
@@ -57,7 +78,7 @@ export function potongPeriode(seri: TitikTotal[], periode: Periode): TitikTotal[
 // Kurva imbal hasil kumulatif (%) memakai Time-Weighted Return (TWR).
 // Arus kas eksternal (b.arus) dihitung di awal hari (a.v + b.arus) agar pembelian/penjualan baru
 // tidak mendistorsi persentase imbal hasil modal lama.
-export function kurvaTwr(seri: TitikTotal[], terima: Record<string, number> = {}): Titik[] {
+export function kurvaTwr(seri: Pt[], terima: Record<string, number> = {}): Titik[] {
   if (!seri.length) return []
   let k = 1
   const out: Titik[] = [{ t: seri[0].t, v: 0 }]
@@ -72,7 +93,6 @@ export function kurvaTwr(seri: TitikTotal[], terima: Record<string, number> = {}
     let r = 0
     if (modalEfektif > 1e-6) {
       r = (b.v + inc) / modalEfektif - 1
-      // Batasi lonjakan ekstrem akibat anomali data sumber
       if (!isFinite(r) || r <= -1) r = 0
     }
     k *= 1 + r
@@ -112,6 +132,28 @@ export function ringkasPerforma(kurva: Titik[]): RingkasanPerforma | null {
   return { totalPct, cagr, maxDd, hari, awal, akhir }
 }
 
+// Kompatibilitas untuk komponen Performa.tsx
+export function hitungPerforma(seri: Pt[], terima: Record<string, number> = {}) {
+  const kurva = kurvaTwr(seri, terima)
+  const stat = ringkasPerforma(kurva)
+  const awalPt = seri[0]
+  const akhirPt = seri[seri.length - 1]
+  const untung = awalPt && akhirPt ? akhirPt.v - akhirPt.m - (awalPt.v - awalPt.m) : 0
+  return {
+    kurva,
+    seri: kurva,
+    total: stat?.totalPct ?? 0,
+    totalPct: stat?.totalPct ?? 0,
+    cagr: stat?.cagr ?? null,
+    dd: stat?.maxDd ?? 0,
+    maxDd: stat?.maxDd ?? 0,
+    untung,
+    hari: stat?.hari ?? 0,
+    awal: stat?.awal ?? '',
+    akhir: stat?.akhir ?? '',
+  }
+}
+
 // Menyelaraskan deret harga benchmark ke rentang tanggal kurva portofolio (mulai dari 0%).
 export function selaraskanBench(kurva: Titik[], bench: Titik[]): Titik[] {
   if (kurva.length < 2 || bench.length < 2) return []
@@ -135,4 +177,42 @@ export function selaraskanBench(kurva: Titik[], bench: Titik[]): Titik[] {
     }
   }
   return out
+}
+
+export function seriBenchmark(m: Mentah, dari: string, sampai = hariIni()): Titik[] {
+  const harianBench = isiHari(m, dari, sampai)
+  if (harianBench.length < 2) return []
+  const basis = harianBench[0].v
+  if (!basis || basis <= 0) return []
+  return harianBench.map(p => ({ t: p.t, v: ((p.v - basis) / basis) * 100 }))
+}
+
+export function gabungPerforma(
+  kurva: Titik[] | { kurva: Titik[] },
+  bench: Record<string, Titik[]> | { id: string; seri: Titik[] }[],
+): Record<string, string | number>[] {
+  const k = Array.isArray(kurva) ? kurva : kurva.kurva
+  const petaBench: Record<string, Map<string, number>> = {}
+
+  if (Array.isArray(bench)) {
+    for (const b of bench) {
+      petaBench[b.id] = new Map(b.seri.map(p => [p.t, p.v]))
+    }
+  } else {
+    for (const [id, list] of Object.entries(bench)) {
+      petaBench[id] = new Map(list.map(p => [p.t, p.v]))
+    }
+  }
+
+  return k.map(p => {
+    const row: Record<string, string | number> = {
+      t: p.t,
+      porto: Number(p.v.toFixed(2)),
+    }
+    for (const [id, mp] of Object.entries(petaBench)) {
+      const v = mp.get(p.t)
+      if (v !== undefined) row[id] = Number(v.toFixed(2))
+    }
+    return row
+  })
 }
