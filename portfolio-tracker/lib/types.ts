@@ -14,6 +14,9 @@ export type Terima = {
   tanggal: string
   jumlah: number
   jenis: string
+  tglCatat?: string
+  perUnit?: number
+  pajak?: number
 }
 
 export type DasarAset = {
