@@ -9,6 +9,7 @@ import { punyaTerima, mataTerima, daftarTerima, totalTerima } from '@/lib/peneri
 import { Cache, seriAset, kunciSeri, dariApi, hariIni, selisihHari, ringkas } from '@/lib/seri'
 import { WARNA, labelJumlah } from './FormAset'
 import { InputAngka, parseAngka } from './InputAngka'
+import { useStagger } from './Gerak'
 
 const card = 'rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-slate-900/[0.02] transition-all duration-200 dark:border-slate-800/80 dark:bg-slate-900'
 const pct = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`
@@ -717,6 +718,7 @@ export function Daftar({ rows, M, t, onEdit, onDel, fokus, onFokus, bisaBeli, on
   bisaBeli: boolean
   onBeli: (id: string) => void
 }) {
+  const tunda = useStagger()
   if (!rows.length) {
     return <p className="py-12 text-center text-sm text-slate-500">{t('Belum ada aset di sini. Tekan Tambah untuk memasukkan yang pertama.')}</p>
   }
@@ -746,9 +748,10 @@ export function Daftar({ rows, M, t, onEdit, onDel, fokus, onFokus, bisaBeli, on
   return (
     <>
       <div className="space-y-3 md:hidden">
-        {rows.map(r => (
+        {rows.map((r, i) => (
           <div
             key={r.id}
+            style={{ animationDelay: `${tunda(r.id, i)}ms` }}
             role="button"
             tabIndex={0}
             aria-expanded={fokus === r.id}
@@ -762,7 +765,7 @@ export function Daftar({ rows, M, t, onEdit, onDel, fokus, onFokus, bisaBeli, on
                 if (fokus !== r.id) onFokus(r.id)
               }
             }}
-            className={`${card}${fokus === r.id ? ' ring-2 ring-emerald-600 shadow-md' : ' cursor-pointer hover:-translate-y-0.5 hover:border-emerald-500/50 hover:shadow-md active:translate-y-0 active:scale-[0.99]'}`}
+            className={`animate-stagger ${card}${fokus === r.id ? ' ring-2 ring-emerald-600 shadow-md' : ' cursor-pointer hover:-translate-y-0.5 hover:border-emerald-500/50 hover:shadow-md active:translate-y-0 active:scale-[0.99]'}`}
           >
             <div className="flex items-start justify-between gap-2">
               <div>
@@ -790,9 +793,10 @@ export function Daftar({ rows, M, t, onEdit, onDel, fokus, onFokus, bisaBeli, on
             <tr>{['Aset', 'Harga beli', 'Harga kini', 'Modal', 'Nilai', 'Untung/rugi', ''].map(h => <th key={h} className="px-3.5 py-2.5 font-medium">{t(h)}</th>)}</tr>
           </thead>
           <tbody>
-            {rows.map(r => (
+            {rows.map((r, i) => (
               <tr
                 key={r.id}
+                style={{ animationDelay: `${tunda(r.id, i)}ms` }}
                 tabIndex={0}
                 aria-expanded={fokus === r.id}
                 onClick={() => {
@@ -805,7 +809,7 @@ export function Daftar({ rows, M, t, onEdit, onDel, fokus, onFokus, bisaBeli, on
                     if (fokus !== r.id) onFokus(r.id)
                   }
                 }}
-                className={`border-t border-slate-200/80 align-top transition-colors duration-150 dark:border-slate-800${fokus === r.id ? ' bg-emerald-50/70 dark:bg-emerald-950/30' : ' cursor-pointer hover:bg-slate-50/80 dark:hover:bg-slate-800/40'}`}
+                className={`animate-stagger border-t border-slate-200/80 align-top transition-colors duration-150 dark:border-slate-800${fokus === r.id ? ' bg-emerald-50/70 dark:bg-emerald-950/30' : ' cursor-pointer hover:bg-slate-50/80 dark:hover:bg-slate-800/40'}`}
               >
                 <td className="px-3.5 py-3">
                   <p className="font-semibold">{r.nama}</p>
