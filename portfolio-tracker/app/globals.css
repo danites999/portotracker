@@ -143,6 +143,56 @@
   animation: fade-in 0.22s ease-out both;
 }
 
+/* ---- Kartu muncul berurutan (animationDelay diisi lewat style) ----
+   fill-mode "backwards" saja: setelah selesai, transform kembali normal sehingga hover/tekan kartu tetap bekerja */
+@keyframes stagger-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.animate-stagger {
+  animation: stagger-in 0.32s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+/* ---- Stiker kucing: masuk membal, keluar mengecil ---- */
+@keyframes stiker-membal {
+  0% {
+    opacity: 0;
+    transform: translateY(60px) scale(0.2) rotate(-18deg);
+  }
+  45% {
+    opacity: 1;
+    transform: translateY(-14px) scale(1.12) rotate(7deg);
+  }
+  65% {
+    transform: translateY(4px) scale(0.96) rotate(-3deg);
+  }
+  82% {
+    transform: translateY(-3px) scale(1.03) rotate(1.5deg);
+  }
+  100% {
+    transform: translateY(0) scale(1) rotate(0);
+  }
+}
+
+@keyframes stiker-pergi {
+  to {
+    opacity: 0;
+    transform: translateY(20px) scale(0.4);
+  }
+}
+
+.animate-stiker-membal {
+  animation: stiker-membal 0.85s ease-out both;
+  transform-origin: 50% 100%;
+}
+
+div[data-keluar] .animate-stiker-membal {
+  animation: stiker-pergi 0.2s ease-in both;
+}
+
 /* ---- Animasi keluar modal (dipasang oleh <Muncul> di Gerak.tsx) ---- */
 @keyframes fade-out {
   to {
@@ -256,7 +306,10 @@ html[data-arah-tab='mundur']::view-transition-new(konten-tab) {
   .animate-fade-in,
   div[data-keluar] > *,
   div[data-keluar] .animate-modal-pop,
-  div[data-keluar] .animate-sheet-up {
+  div[data-keluar] .animate-sheet-up,
+  .animate-stagger,
+  .animate-stiker-membal,
+  div[data-keluar] .animate-stiker-membal {
     animation: none;
   }
 }
