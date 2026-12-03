@@ -126,3 +126,22 @@ export function AngkaNaik({
 
   return <>{format(tampil)}</>
 }
+
+/* ------------------------------------------------------------------ *
+ * 4) Kartu muncul berurutan (stagger)
+ *    const tunda = useStagger()  →  style={{ animationDelay: `${tunda(id, indeks)}ms` }}
+ *    Hanya baris yang ikut muncul saat daftar pertama kali tampil yang diberi jeda
+ *    (maksimal 10 baris, 45 ms per baris). Baris yang ditambahkan belakangan
+ *    langsung muncul tanpa jeda, dan jeda tiap baris tidak berubah saat render ulang.
+ * ------------------------------------------------------------------ */
+export function useStagger(selang = 45, maks = 9) {
+  const sudahTampil = useRef(false)
+  const jeda = useRef(new Map<string, number>())
+  useEffect(() => {
+    sudahTampil.current = true
+  }, [])
+  return (id: string, indeks: number) => {
+    if (!jeda.current.has(id)) jeda.current.set(id, sudahTampil.current ? 0 : Math.min(indeks, maks) * selang)
+    return jeda.current.get(id) as number
+  }
+}
