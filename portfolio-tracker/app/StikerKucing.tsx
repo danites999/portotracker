@@ -9,7 +9,7 @@ import type { CSSProperties, PointerEvent as PointerReact } from 'react'
  * Posisi kembali ke pojok kanan bawah saat stiker muncul lagi atau layar diputar/diubah ukurannya.
  */
 export default function StikerKucing() {
-  const ref = useRef<HTMLImageElement>(null)
+  const ref = useRef<HTMLDivElement>(null)
   const pos = useRef({ x: 0, y: 0 })
   const awal = useRef({ px: 0, py: 0, x: 0, y: 0 })
   const [, paksaRender] = useState(0)
@@ -27,14 +27,14 @@ export default function StikerKucing() {
     return () => window.removeEventListener('resize', reset)
   }, [])
 
-  const mulai = (e: PointerReact<HTMLImageElement>) => {
+  const mulai = (e: PointerReact<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return
     e.currentTarget.setPointerCapture(e.pointerId)
     awal.current = { px: e.clientX, py: e.clientY, x: pos.current.x, y: pos.current.y }
     setGeser(true)
   }
 
-  const gerak = (e: PointerReact<HTMLImageElement>) => {
+  const gerak = (e: PointerReact<HTMLDivElement>) => {
     if (!geser || !ref.current) return
     const r = ref.current.getBoundingClientRect()
     // posisi dasar (tanpa geseran) = posisi sekarang dikurangi geseran saat ini
@@ -50,14 +50,11 @@ export default function StikerKucing() {
 
   const selesai = () => setGeser(false)
 
+  // Pembungkus (div) yang digeser & diukur; gambar di dalamnya yang beranimasi membal,
+  // sehingga animasi tidak mengganggu perhitungan batas layar saat digeser.
   return (
-    <img
+    <div
       ref={ref}
-      src="/cat-sticker.gif"
-      alt=""
-      aria-hidden="true"
-      draggable={false}
-      onDragStart={e => e.preventDefault()}
       onContextMenu={e => e.preventDefault()}
       onPointerDown={mulai}
       onPointerMove={gerak}
@@ -72,7 +69,16 @@ export default function StikerKucing() {
           cursor: geser ? 'grabbing' : 'grab',
         } as CSSProperties
       }
-      className="no-print fixed right-3 z-20 h-32 w-32 touch-none select-none object-contain bottom-[calc(3.5rem+env(safe-area-inset-bottom)+0.5rem)] md:bottom-4 md:right-5 md:h-48 md:w-48"
-    />
+      className="no-print fixed right-3 z-20 h-32 w-32 touch-none select-none bottom-[calc(3.5rem+env(safe-area-inset-bottom)+0.5rem)] md:bottom-4 md:right-5 md:h-48 md:w-48"
+    >
+      <img
+        src="/cat-sticker.gif"
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        onDragStart={e => e.preventDefault()}
+        className="animate-stiker-membal pointer-events-none h-full w-full select-none object-contain"
+      />
+    </div>
   )
 }
