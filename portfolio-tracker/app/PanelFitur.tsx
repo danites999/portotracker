@@ -1,5 +1,6 @@
 'use client'
 import { RefObject } from 'react'
+import { Muncul } from './Gerak'
 
 export type FiturId =
   | 'kas'
@@ -85,6 +86,7 @@ export function PanelFitur({
       </aside>
 
       {/* Bottom Sheet Mobile / PWA */}
+      <Muncul tampil={!!mobileBuka}>
       {mobileBuka && (
         <div
           className="no-print animate-fade-in fixed inset-0 z-30 flex items-end bg-slate-950/50 backdrop-blur-[2px] lg:hidden"
@@ -125,6 +127,7 @@ export function PanelFitur({
           </div>
         </div>
       )}
+      </Muncul>
     </>
   )
 }
