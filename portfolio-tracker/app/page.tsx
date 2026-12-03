@@ -44,9 +44,16 @@ import { ModalKode, SandiBaru, Masuk } from './Auth'
 import { ModalImporTrx } from './ImporTransaksi'
 import { LaporanPdf } from './LaporanPdf'
 import StikerKucing from './StikerKucing'
+import { AngkaNaik, Muncul, jalankanTransisi } from './Gerak'
 
 const card = 'rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-slate-900/[0.02] transition-all duration-200 dark:border-slate-800/80 dark:bg-slate-900'
 const pct = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`
+// Urutan tab: dipakai untuk menentukan arah geser animasi saat pindah tab
+const URUTAN_TAB: string[] = [
+  'ringkasan',
+  ...KELAS,
+  'kas', 'watchlist', 'pendapatan', 'charts', 'rebalancing', 'analisis', 'perencanaan', 'performa', 'kalender', 'kalkulator',
+]
 const warna = (n: number) => (n >= 0 ? 'text-emerald-600' : 'text-red-600')
 const jam = (s: string | undefined, t: (x: string) => string) =>
   s ? new Date(s).toLocaleTimeString(t('id-ID'), { hour: '2-digit', minute: '2-digit' }) : t('belum pernah')
@@ -374,7 +381,12 @@ export default function Home() {
   const pakaiHist = hist.seri.length > 1
   const tickTotal = (x: string) =>
     new Date(x + 'T00:00:00Z').toLocaleDateString(t('id-ID'), grafik.length > 180 ? { month: 'short', year: '2-digit', timeZone: 'UTC' } : { day: 'numeric', month: 'short', timeZone: 'UTC' })
-  const pilih = (k: Kelas) => { setTab(k); setKelasAkhir(k); setSubTab('dimiliki'); setFokus(null) }
+  // Semua perubahan state untuk pindah tab dijalankan di dalam transisi agar animasinya utuh
+  const transisiTab = (tujuan: string, aksi: () => void) => {
+    if (tujuan === tab) { aksi(); return }
+    jalankanTransisi(URUTAN_TAB.indexOf(tujuan) >= URUTAN_TAB.indexOf(tab) ? 'maju' : 'mundur', aksi)
+  }
+  const pilih = (k: Kelas) => transisiTab(k, () => { setTab(k); setKelasAkhir(k); setSubTab('dimiliki'); setFokus(null) })
 
   const pengingat = useMemo(() => {
     const out: { k: Kelas | 'watchlist'; id: string; nama: string; ket: string }[] = []
@@ -701,7 +713,7 @@ export default function Home() {
             {/* Navigasi Utama Desktop */}
             <nav className="hidden items-center gap-1 rounded-xl bg-slate-200/60 p-1 dark:bg-slate-900 md:flex">
               <button
-                onClick={() => { setTab('ringkasan'); setFokus(null) }}
+                onClick={() => transisiTab('ringkasan', () => { setTab('ringkasan'); setFokus(null) })}
                 className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all duration-200 active:scale-95 ${
                   tab === 'ringkasan'
                     ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white'
@@ -800,7 +812,7 @@ export default function Home() {
 
       <div className={`mt-4 transition-all duration-300 ${kelasTab ? '' : `grid gap-4 ${rail ? 'lg:grid-cols-[minmax(0,1fr)_13rem]' : 'lg:grid-cols-[minmax(0,1fr)_3.5rem]'}`}`}>
         <div className="min-w-0">
-          <div key={tab} className="animate-view-enter">
+          <div key={tab} className="animate-view-enter vt-konten">
             {tab === 'ringkasan' ? (
               <main className="space-y-4">
                 {pengingat.length > 0 && (
@@ -813,17 +825,19 @@ export default function Home() {
                         <button
                           key={`${p.k}-${p.id}`}
                           type="button"
-                          onClick={() => {
-                            if (p.k === 'watchlist') {
-                              setTab('watchlist')
-                              setFokus(null)
-                            } else {
-                              setTab(p.k)
-                              setKelasAkhir(p.k)
-                              setSubTab('dimiliki')
-                              setFokus(p.id)
-                            }
-                          }}
+                          onClick={() =>
+                            transisiTab(p.k, () => {
+                              if (p.k === 'watchlist') {
+                                setTab('watchlist')
+                                setFokus(null)
+                              } else {
+                                setTab(p.k)
+                                setKelasAkhir(p.k)
+                                setSubTab('dimiliki')
+                                setFokus(p.id)
+                              }
+                            })
+                          }
                           className="rounded-xl border border-amber-400/60 bg-white/90 px-3 py-1.5 text-left text-xs shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-white hover:shadow active:translate-y-0 dark:border-amber-700 dark:bg-slate-900/90"
                         >
                           <b>{p.nama}</b> · <span className="text-slate-600 dark:text-slate-400">{p.ket}</span>
@@ -837,7 +851,7 @@ export default function Home() {
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   <div className={`${card} hover:-translate-y-0.5 hover:shadow-md`}>
                     <p className="text-xs font-medium text-slate-500">{t('Total nilai')} Investasi</p>
-                    <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums">{M(total)}</p>
+                    <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums"><AngkaNaik id="total" nilai={total} format={M} /></p>
                     {totalKasIdr > 0 && (
                       <p className="mt-1 text-[11px] text-slate-500 tabular-nums">
                         + Kas & RDN = <b className="text-slate-700 dark:text-slate-300">{M(total + totalKasIdr)}</b>
@@ -846,14 +860,14 @@ export default function Home() {
                   </div>
                   <div className={`${card} hover:-translate-y-0.5 hover:shadow-md`}>
                     <p className="text-xs font-medium text-slate-500">{t('Total modal')}</p>
-                    <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums">{M(modal)}</p>
+                    <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums"><AngkaNaik id="modal" nilai={modal} format={M} /></p>
                   </div>
                   <div className={`${card} hover:-translate-y-0.5 hover:shadow-md`}>
                     <div className="flex items-baseline justify-between">
                       <p className="text-xs font-medium text-slate-500">{t('Total hasil')}</p>
-                      <span className={`text-xs font-semibold tabular-nums ${warna(hasil)}`}>{pct(modal ? (hasil / modal) * 100 : 0)}</span>
+                      <span className={`text-xs font-semibold tabular-nums ${warna(hasil)}`}><AngkaNaik id="hasil-pct" nilai={modal ? (hasil / modal) * 100 : 0} format={pct} /></span>
                     </div>
-                    <p className={`mt-1 text-2xl font-bold tracking-tight tabular-nums ${warna(hasil)}`}>{M(hasil)}</p>
+                    <p className={`mt-1 text-2xl font-bold tracking-tight tabular-nums ${warna(hasil)}`}><AngkaNaik id="hasil" nilai={hasil} format={M} /></p>
                     <p className="mt-1 text-[11px] text-slate-500 tabular-nums">
                       {t('Selisih harga')} {M(pl)} · {t('Penerimaan')} {M(terimaTotal)}
                       {realisasiTotal !== 0 && ` · ${t('terealisasi')} ${M(realisasiTotal)}`}
@@ -861,14 +875,14 @@ export default function Home() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => setTab('kas')}
+                    onClick={() => transisiTab('kas', () => setTab('kas'))}
                     className={`${card} text-left hover:-translate-y-0.5 hover:border-emerald-500/50 hover:shadow-md`}
                   >
                     <div className="flex items-center justify-between">
                       <p className="text-xs font-medium text-slate-500">Saldo Kas & RDN</p>
                       <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">Kelola →</span>
                     </div>
-                    <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums">{M(totalKasIdr)}</p>
+                    <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums"><AngkaNaik id="kas" nilai={totalKasIdr} format={M} /></p>
                     <p className="mt-1 text-[11px] text-slate-500">
                       {kasList.length > 0 ? `${kasList.length} akun RDN / dompet aktif` : 'Klik untuk mencatat saldo RDN'}
                     </p>
@@ -1021,12 +1035,14 @@ export default function Home() {
                   rows={rows}
                   M={M}
                   t={t}
-                  onBukaAset={(k: Kelas, id: string) => {
-                    setTab(k)
-                    setKelasAkhir(k)
-                    setSubTab('dimiliki')
-                    setFokus(id)
-                  }}
+                  onBukaAset={(k: Kelas, id: string) =>
+                    transisiTab(k, () => {
+                      setTab(k)
+                      setKelasAkhir(k)
+                      setSubTab('dimiliki')
+                      setFokus(id)
+                    })
+                  }
                 />
               </main>
             ) : tab === 'charts' ? (
@@ -1062,7 +1078,7 @@ export default function Home() {
                   target={d.target || {}}
                   nama={NAMA}
                   warna={WARNA}
-                  onKeRebalancing={() => { setFokus(null); setTab('rebalancing') }}
+                  onKeRebalancing={() => transisiTab('rebalancing', () => { setFokus(null); setTab('rebalancing') })}
                 />
               </main>
             ) : tab === 'perencanaan' ? (
@@ -1205,7 +1221,7 @@ export default function Home() {
           <PanelFitur
             t={t}
             aktif={tab}
-            onPilih={(id: FiturId) => { setFokus(null); setTab(id) }}
+            onPilih={(id: FiturId) => transisiTab(id, () => { setFokus(null); setTab(id) })}
             buka={rail}
             onBuka={bukaRail}
             mobileBuka={mobileFitur}
@@ -1216,6 +1232,7 @@ export default function Home() {
       </div>
 
       {/* Modal Pop-up Pengaturan Modern */}
+      <Muncul tampil={!!setelanBuka}>
       {setelanBuka && (
         <div
           role="dialog"
@@ -1290,12 +1307,13 @@ export default function Home() {
           </div>
         </div>
       )}
+      </Muncul>
 
       {/* Navigasi Bawah Khusus Mobile / PWA */}
       <nav className="no-print fixed inset-x-0 bottom-0 z-20 flex min-h-[calc(3.5rem+env(safe-area-inset-bottom))] items-stretch justify-around border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-950/95 md:hidden">
         <button
           type="button"
-          onClick={() => { setTab('ringkasan'); setFokus(null); setMobileFitur(false) }}
+          onClick={() => transisiTab('ringkasan', () => { setTab('ringkasan'); setFokus(null); setMobileFitur(false) })}
           className={`flex flex-1 flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-medium transition-all duration-200 active:scale-95 ${
             tab === 'ringkasan' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500'
           }`}
@@ -1327,6 +1345,7 @@ export default function Home() {
 
       {ok && tab === 'ringkasan' && stikerNaik && <StikerKucing />}
 
+      <Muncul tampil={!!imporModal}>
       {imporModal && (
         <ModalImporTrx
           d={d}
@@ -1337,6 +1356,7 @@ export default function Home() {
           onClose={() => setImporModal(null)}
         />
       )}
+      </Muncul>
 
       {cetakPdf && (
         <LaporanPdf
@@ -1355,6 +1375,7 @@ export default function Home() {
         />
       )}
 
+      <Muncul tampil={!!kodeModal}>
       {kodeModal && (
         <ModalKode
           t={t}
@@ -1367,7 +1388,11 @@ export default function Home() {
           onTutup={() => { setKodeModal(null); setKodePulih(''); setErrKode('') }}
         />
       )}
+      </Muncul>
+      <Muncul tampil={!!pulihEmail}>
       {pulihEmail && <SandiBaru t={t} onSelesai={() => setPulihEmail(false)} />}
+      </Muncul>
+      <Muncul tampil={!!formTerima}>
       {formTerima && (() => {
         const a = (d[formTerima.k] as any[]).find(x => x.id === formTerima.aid)
         return a ? (
@@ -1381,6 +1406,8 @@ export default function Home() {
           />
         ) : null
       })()}
+      </Muncul>
+      <Muncul tampil={!!formTrx}>
       {formTrx && (() => {
         const a = (d[formTrx.k] as any[]).find(x => x.id === formTrx.aid)
         return a ? (
@@ -1394,7 +1421,10 @@ export default function Home() {
           />
         ) : null
       })()}
+      </Muncul>
+      <Muncul tampil={!!form}>
       {form && <Form t={t} k={form.k} awal={form.id ? (d[form.k] as any[]).find(a => a.id === form.id) : undefined} onSave={simpanAset} onClose={() => setForm(null)} />}
+      </Muncul>
       <Ticker saham={sahamTick} us={usTick} mata={mataTick} t={t} />
       <footer className="no-print mt-10 text-center text-xs text-slate-500">
         {t('Harga bukan saran investasi dan bisa tertunda. Saham ±10-15 menit, NAV reksadana hanya diperbarui harian.')}
