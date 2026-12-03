@@ -849,7 +849,7 @@ export default function Home() {
 
                 {/* Kartu Metrik Utama */}
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <div className={`${card} hover:-translate-y-0.5 hover:shadow-md`}>
+                  <div className={`animate-stagger ${card} hover:-translate-y-0.5 hover:shadow-md`} style={{ animationDelay: '0ms' }}>
                     <p className="text-xs font-medium text-slate-500">{t('Total nilai')} Investasi</p>
                     <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums"><AngkaNaik id="total" nilai={total} format={M} /></p>
                     {totalKasIdr > 0 && (
@@ -858,11 +858,11 @@ export default function Home() {
                       </p>
                     )}
                   </div>
-                  <div className={`${card} hover:-translate-y-0.5 hover:shadow-md`}>
+                  <div className={`animate-stagger ${card} hover:-translate-y-0.5 hover:shadow-md`} style={{ animationDelay: '50ms' }}>
                     <p className="text-xs font-medium text-slate-500">{t('Total modal')}</p>
                     <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums"><AngkaNaik id="modal" nilai={modal} format={M} /></p>
                   </div>
-                  <div className={`${card} hover:-translate-y-0.5 hover:shadow-md`}>
+                  <div className={`animate-stagger ${card} hover:-translate-y-0.5 hover:shadow-md`} style={{ animationDelay: '100ms' }}>
                     <div className="flex items-baseline justify-between">
                       <p className="text-xs font-medium text-slate-500">{t('Total hasil')}</p>
                       <span className={`text-xs font-semibold tabular-nums ${warna(hasil)}`}><AngkaNaik id="hasil-pct" nilai={modal ? (hasil / modal) * 100 : 0} format={pct} /></span>
@@ -876,7 +876,8 @@ export default function Home() {
                   <button
                     type="button"
                     onClick={() => transisiTab('kas', () => setTab('kas'))}
-                    className={`${card} text-left hover:-translate-y-0.5 hover:border-emerald-500/50 hover:shadow-md`}
+                    className={`animate-stagger ${card} text-left hover:-translate-y-0.5 hover:border-emerald-500/50 hover:shadow-md`}
+                    style={{ animationDelay: '150ms' }}
                   >
                     <div className="flex items-center justify-between">
                       <p className="text-xs font-medium text-slate-500">Saldo Kas & RDN</p>
@@ -1343,7 +1344,9 @@ export default function Home() {
         </button>
       </nav>
 
-      {ok && tab === 'ringkasan' && stikerNaik && <StikerKucing />}
+      <Muncul tampil={ok && tab === 'ringkasan' && stikerNaik}>
+        {ok && tab === 'ringkasan' && stikerNaik && <StikerKucing />}
+      </Muncul>
 
       <Muncul tampil={!!imporModal}>
       {imporModal && (
