@@ -143,13 +143,120 @@
   animation: fade-in 0.22s ease-out both;
 }
 
+/* ---- Animasi keluar modal (dipasang oleh <Muncul> di Gerak.tsx) ---- */
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes modal-out {
+  to {
+    opacity: 0;
+    transform: scale(0.96) translateY(8px);
+  }
+}
+
+@keyframes sheet-down {
+  to {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+
+div[data-keluar] {
+  pointer-events: none;
+}
+
+div[data-keluar] > * {
+  animation: fade-out 0.2s ease-in both;
+}
+
+div[data-keluar] .animate-modal-pop {
+  animation: modal-out 0.2s ease-in both;
+}
+
+div[data-keluar] .animate-sheet-up {
+  animation: sheet-down 0.2s ease-in both;
+}
+
+/* ---- Transisi pindah tab (View Transitions API, lihat Gerak.tsx) ---- */
+.vt-konten {
+  view-transition-name: konten-tab;
+}
+
+/* Selama transisi tab berjalan, animasi masuk biasa dimatikan agar tidak dobel */
+html[data-vt] .animate-view-enter {
+  animation: none;
+}
+
+@keyframes vt-keluar-maju {
+  to {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+
+@keyframes vt-masuk-maju {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+
+@keyframes vt-keluar-mundur {
+  to {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+
+@keyframes vt-masuk-mundur {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+
+::view-transition-group(konten-tab) {
+  animation: none;
+}
+
+::view-transition-old(konten-tab) {
+  animation: vt-keluar-maju 0.2s cubic-bezier(0.4, 0, 1, 1) both;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(konten-tab) {
+  animation: vt-masuk-maju 0.3s cubic-bezier(0.16, 1, 0.3, 1) 0.05s both;
+  mix-blend-mode: normal;
+}
+
+html[data-arah-tab='mundur']::view-transition-old(konten-tab) {
+  animation-name: vt-keluar-mundur;
+}
+
+html[data-arah-tab='mundur']::view-transition-new(konten-tab) {
+  animation-name: vt-masuk-mundur;
+}
+
+/* Bagian lain halaman (header, navigasi) tidak ikut beranimasi */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-view-enter,
   .animate-expand-card,
   .animate-pop-in,
   .animate-modal-pop,
   .animate-sheet-up,
-  .animate-fade-in {
+  .animate-fade-in,
+  div[data-keluar] > *,
+  div[data-keluar] .animate-modal-pop,
+  div[data-keluar] .animate-sheet-up {
     animation: none;
   }
 }
